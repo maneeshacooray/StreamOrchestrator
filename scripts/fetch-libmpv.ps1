@@ -11,6 +11,10 @@
 
     Uses the baseline x86_64 build (not the -v3- AVX2 build) for the widest CPU compatibility.
 
+    The engine comes from zhongfly/mpv-winbuild, which prunes old releases. When the pinned
+    release has been deleted upstream, the script falls back to the current latest release so
+    builds keep working; pass -Latest to skip the pin entirely.
+
 .PARAMETER Latest
     Fetch the latest release instead of the pinned known-good version.
 #>
@@ -26,8 +30,8 @@ $libsDir  = Join-Path $repoRoot 'libs'
 $dllPath  = Join-Path $libsDir 'libmpv-2.dll'
 
 # Pinned known-good release (update when bumping the engine).
-$pinnedTag   = '2026-10-09-fd9265a905'
-$pinnedAsset = 'mpv-dev-x86_64-20261009-git-fd9265a905.7z'
+$pinnedTag   = '2026-11-28-1eab28e7b5'
+$pinnedAsset = 'mpv-dev-x86_64-20261128-git-1eab28e7b5.7z'
 
 New-Item -ItemType Directory -Force -Path $libsDir | Out-Null
 
@@ -36,13 +40,22 @@ if (Test-Path $dllPath) {
     exit 0
 }
 
-if ($Latest) {
+# GitHub API headers; include the token in CI to avoid unauthenticated rate limits.
+$apiHeaders = @{ 'User-Agent' = 'StreamOrchestrator' }
+if ($env:GITHUB_TOKEN) { $apiHeaders['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
+
+function Resolve-LatestAsset {
     Write-Host 'Resolving latest mpv-winbuild release...'
-    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest' -Headers @{ 'User-Agent' = 'StreamOrchestrator' }
+    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest' -Headers $apiHeaders
     $asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d' -and $_.name -notmatch '-v3-' } | Select-Object -First 1
     if (-not $asset) { throw 'Could not find a baseline mpv-dev-x86_64 asset in the latest release.' }
-    $url  = $asset.browser_download_url
-    $name = $asset.name
+    return [pscustomobject]@{ Name = $asset.name; Url = $asset.browser_download_url }
+}
+
+if ($Latest) {
+    $src  = Resolve-LatestAsset
+    $name = $src.Name
+    $url  = $src.Url
 } else {
     $name = $pinnedAsset
     $url  = "https://github.com/zhongfly/mpv-winbuild/releases/download/$pinnedTag/$pinnedAsset"
@@ -50,11 +63,27 @@ if ($Latest) {
 
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("libmpv_" + [System.Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-$archive = Join-Path $tmp $name
+
+function Get-Archive {
+    param([string]$Url, [string]$OutFile)
+    Invoke-WebRequest -Uri $Url -OutFile $OutFile -Headers @{ 'User-Agent' = 'StreamOrchestrator' }
+}
 
 try {
+    $archive = Join-Path $tmp $name
     Write-Host "Downloading $name ..."
-    Invoke-WebRequest -Uri $url -OutFile $archive -Headers @{ 'User-Agent' = 'StreamOrchestrator' }
+    try {
+        Get-Archive -Url $url -OutFile $archive
+    } catch {
+        if ($Latest) { throw }
+        # The pinned release was likely pruned upstream; recover with the latest build.
+        Write-Warning "Pinned download failed ($($_.Exception.Message)). Falling back to the latest release."
+        $src     = Resolve-LatestAsset
+        $name    = $src.Name
+        $archive = Join-Path $tmp $name
+        Write-Host "Downloading $name ..."
+        Get-Archive -Url $src.Url -OutFile $archive
+    }
 
     # Locate 7-Zip.
     $sevenZip = @(
