@@ -10,6 +10,7 @@ public sealed class AppSettings
     public int LastDisplayIndex { get; set; }
     public bool StreamAlwaysOnTop { get; set; }
     public bool PresentationsOnly { get; set; } = true;
+    public bool SlideShowsOnly { get; set; }
     public bool PinControlPanelOnTop { get; set; }
     public int AppDisplayIndex { get; set; } = -1;
 
