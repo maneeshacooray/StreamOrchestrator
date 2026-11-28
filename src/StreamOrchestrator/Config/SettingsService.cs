@@ -11,6 +11,8 @@ public sealed class AppSettings
     public bool StreamAlwaysOnTop { get; set; }
     public bool PresentationsOnly { get; set; } = true;
     public bool SlideShowsOnly { get; set; }
+    /// <summary>Source list filter: 0 = all windows, 1 = presentations, 2 = slide shows.</summary>
+    public int SourceFilter { get; set; } = 1;
     public bool PinControlPanelOnTop { get; set; }
     public int AppDisplayIndex { get; set; } = -1;
 

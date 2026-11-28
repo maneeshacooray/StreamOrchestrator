@@ -66,6 +66,18 @@ public sealed class LayoutController
     public MonitorInfo? DisplayAt(int index) =>
         index >= 0 && index < _monitors.Count ? _monitors[index] : null;
 
+    /// <summary>The surface currently occupying a display slot, or null if empty.</summary>
+    public ISurface? OccupantAt(int index) =>
+        index >= 0 && index < _slots.Length ? _slots[index] : null;
+
+    /// <summary>Removes a surface from whatever slot holds it (e.g. when the stream stops).</summary>
+    public void Remove(object key)
+    {
+        for (int i = 0; i < _slots.Length; i++)
+            if (_slots[i] is not null && Equals(_slots[i]!.Key, key))
+                _slots[i] = null;
+    }
+
     /// <summary>Sets the ordered list of presentations to cycle through.</summary>
     public void SetTracked(IReadOnlyList<WindowSurface> tracked)
     {

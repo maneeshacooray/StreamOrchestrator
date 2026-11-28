@@ -65,6 +65,9 @@ public partial class StreamWindow : Window
             NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_FRAMECHANGED);
     }
 
+    /// <summary>The window handle (valid once shown), for live DWM previews.</summary>
+    public IntPtr Handle => new WindowInteropHelper(this).Handle;
+
     /// <summary>Keeps the stream above other windows on its monitor (e.g. over a presentation).</summary>
     public void SetAlwaysOnTop(bool onTop) => Topmost = onTop;
 
