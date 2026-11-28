@@ -10,7 +10,7 @@ public sealed record MonitorInfo(
     bool IsPrimary, IntPtr Handle)
 {
     public string Label =>
-        $"Display {Index + 1}{(IsPrimary ? " (primary)" : "")} — {Width}×{Height}";
+        $"Display {Index + 1}{(IsPrimary ? " (primary)" : "")} · {Width}×{Height}";
 }
 
 /// <summary>Enumerates connected monitors via Win32.</summary>

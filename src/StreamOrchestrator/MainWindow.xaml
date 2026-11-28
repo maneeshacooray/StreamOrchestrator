@@ -5,25 +5,30 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:StreamOrchestrator"
         mc:Ignorable="d"
-        Title="StreamOrchestrator" Height="560" Width="760" MinWidth="680" MinHeight="480"
+        Title="StreamOrchestrator" Height="660" Width="1000" MinWidth="880" MinHeight="580"
         Icon="Assets/icon.ico"
         Background="#16181A"
         PreviewKeyDown="Window_PreviewKeyDown"
-        FontFamily="Segoe UI" TextOptions.TextFormattingMode="Ideal">
+        FontFamily="Segoe UI Variable Text, Segoe UI" TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
         <!-- Palette -->
         <SolidColorBrush x:Key="Bg"        Color="#16181A" />
         <SolidColorBrush x:Key="Sidebar"   Color="#1E2124" />
         <SolidColorBrush x:Key="Card"      Color="#22262A" />
         <SolidColorBrush x:Key="CardAlt"   Color="#1B1F22" />
         <SolidColorBrush x:Key="Border"    Color="#33383D" />
+        <SolidColorBrush x:Key="BorderSoft" Color="#2A2F34" />
         <SolidColorBrush x:Key="Accent"    Color="#2DD4BF" />
         <SolidColorBrush x:Key="AccentDk"  Color="#14B8A6" />
-        <SolidColorBrush x:Key="Ink"       Color="#0F1716" />
+        <SolidColorBrush x:Key="Ink"       Color="#06211E" />
         <SolidColorBrush x:Key="TextHi"    Color="#E8EAED" />
         <SolidColorBrush x:Key="TextMid"   Color="#AEB4BA" />
         <SolidColorBrush x:Key="TextDim"   Color="#6B7279" />
+        <SolidColorBrush x:Key="Warn"      Color="#F5A623" />
+        <SolidColorBrush x:Key="ScreenBg"  Color="#101316" />
 
         <!-- Base button (ghost) -->
         <Style x:Key="Ghost" TargetType="Button">
@@ -55,7 +60,7 @@
             </Setter>
         </Style>
 
-        <!-- Accent button -->
+        <!-- Accent (primary) button -->
         <Style x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource Ghost}">
             <Setter Property="Background" Value="{StaticResource Accent}" />
             <Setter Property="Foreground" Value="{StaticResource Ink}" />
@@ -81,10 +86,129 @@
             </Setter>
         </Style>
 
-        <!-- Small ghost (icon-ish) -->
         <Style x:Key="GhostSmall" TargetType="Button" BasedOn="{StaticResource Ghost}">
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!-- Small action chip -->
+        <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource Ghost}">
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="Background" Value="#262B30" />
+            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
+        </Style>
+        <Style x:Key="ChipAccent" TargetType="Button" BasedOn="{StaticResource Chip}">
+            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+            <Setter Property="Background" Value="#122422" />
+        </Style>
+
+        <!-- Track star toggle -->
+        <Style x:Key="StarToggle" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="b" Background="#262B30" CornerRadius="6" Padding="8,4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#3A4148" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#2A2113" />
+                                <Setter Property="Foreground" Value="{StaticResource Warn}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Segmented filter item -->
+        <Style x:Key="SegItem" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="6" Padding="6,6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#23282D" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#2F363C" />
+                                <Setter Property="Foreground" Value="{StaticResource TextHi}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Utility-bar toggle (icon + label) -->
+        <Style x:Key="UtilToggle" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="b" Background="#1F2429" CornerRadius="8" Padding="10,6"
+                                BorderBrush="{StaticResource BorderSoft}" BorderThickness="1">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#262B30" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#122422" />
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextHi}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Round swap button -->
+        <Style x:Key="SwapBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="48" />
+            <Setter Property="Height" Value="48" />
+            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="#282D32" CornerRadius="24"
+                                BorderBrush="{StaticResource Border}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#33393F" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="b" Property="Background" Value="#23282C" />
+                                <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- TextBox -->
@@ -108,7 +232,7 @@
             </Setter>
         </Style>
 
-        <!-- ComboBox (compact dark template) -->
+        <!-- ComboBox -->
         <ControlTemplate x:Key="ComboToggle" TargetType="ToggleButton">
             <Border Background="{StaticResource CardAlt}" BorderBrush="{StaticResource Border}"
                     BorderThickness="1" CornerRadius="7" />
@@ -162,245 +286,121 @@
             </Setter>
         </Style>
 
-        <!-- CheckBox -->
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-
-        <!-- Sidebar nav item -->
-        <Style x:Key="Nav" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
-            <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="10,2" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="b" Background="Transparent" CornerRadius="8" Padding="12,9">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="3" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Border x:Name="bar" Grid.Column="0" Width="3" CornerRadius="2"
-                                        Background="Transparent" HorizontalAlignment="Left" Margin="-4,2,0,2" />
-                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="#262B30" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="#2A3A38" />
-                                <Setter TargetName="bar" Property="Background" Value="{StaticResource Accent}" />
-                                <Setter Property="Foreground" Value="{StaticResource TextHi}" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Sidebar icon toggle (always-on-top controls) -->
-        <Style x:Key="SidebarToggle" TargetType="ToggleButton">
-            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Width" Value="40" />
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="9">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="#262B30" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource Accent}" />
-                                <Setter Property="Foreground" Value="{StaticResource Ink}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextHi}" />
-            <Setter Property="FontSize" Value="18" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,0,0,4" />
-        </Style>
-        <Style x:Key="SectionHint" TargetType="TextBlock">
+        <!-- Uppercase eyebrow label -->
+        <Style x:Key="Eyebrow" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TextDim}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Margin" Value="0,0,0,16" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Bold" />
         </Style>
-        <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Margin" Value="2,0,0,6" />
+
+        <!-- Draggable divider between the Sources panel and the stage -->
+        <Style TargetType="GridSplitter">
+            <Setter Property="Width" Value="6" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="{StaticResource BorderSoft}" />
+            <Setter Property="Cursor" Value="SizeWE" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Border x:Name="b" Background="{TemplateBinding Background}">
+                            <Border Width="3" Height="30" CornerRadius="2" Background="#454B51"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#122422" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="188" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-
-        <!-- Sidebar -->
-        <Border Grid.Column="0" Background="{StaticResource Sidebar}">
-            <DockPanel>
-                <!-- Brand -->
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="18,18,12,18">
-                    <Border Width="26" Height="26" CornerRadius="7" Background="{StaticResource Accent}">
-                        <Path Data="M0,0 L7,4 L0,8 Z" Fill="{StaticResource Ink}" Stretch="Uniform"
-                              Width="9" Height="9" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="Stream" Foreground="{StaticResource TextHi}" FontSize="15" FontWeight="SemiBold"
-                               VerticalAlignment="Center" Margin="10,0,0,0" />
-                    <TextBlock Text="Orch." Foreground="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold"
-                               VerticalAlignment="Center" />
-                </StackPanel>
-
-                <!-- Footer: keep-on-top toggles + live status + version -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="18,12,12,16">
-                    <TextBlock Text="KEEP ON TOP" Foreground="{StaticResource TextDim}" FontSize="10.5"
-                               FontWeight="SemiBold" Margin="2,0,0,8" />
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                        <ToggleButton x:Name="PinPanelToggle" Style="{StaticResource SidebarToggle}"
-                                      Click="PinPanelToggle_Click" ToolTip="Pin control panel on top">
-                            <Path Stretch="Uniform" Width="19" Height="19"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                  Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
-                        </ToggleButton>
-                        <ToggleButton x:Name="StreamOnTopToggle" Style="{StaticResource SidebarToggle}"
-                                      Click="StreamOnTopToggle_Click" ToolTip="Keep stream on top">
-                            <Path Stretch="Uniform" Width="20" Height="20"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                  Data="M3,13H5V11H3V13M3,17H5V15H3V17M5,21V19H3A2,2 0 0,0 5,21M3,9H5V7H3V9M17,3H7A2,2 0 0,0 5,5H19A2,2 0 0,0 17,3M19,17H21V15H19V17M19,13H21V11H19V13M9,21H11V19H9V21M19,21A2,2 0 0,0 21,19H19V21M19,9H21V7H19V9M13,21H15V19H13V21M19,5V3A2,2 0 0,0 21,5H19M7,17H17V7H7V17Z" />
-                        </ToggleButton>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <Ellipse x:Name="LiveDot" Width="9" Height="9" Fill="{StaticResource TextDim}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="LiveText" Text="Idle" Foreground="{StaticResource TextMid}" FontSize="12.5"
-                                   VerticalAlignment="Center" Margin="8,0,0,0" />
-                    </StackPanel>
-                    <TextBlock Text="v0.3.0" Foreground="{StaticResource TextDim}" FontSize="11" />
-                </StackPanel>
-
-                <!-- Nav -->
-                <StackPanel DockPanel.Dock="Top" Margin="0,6,0,0">
-                    <RadioButton x:Name="NavStream" Style="{StaticResource Nav}" GroupName="nav" Content="Stream"
-                                 IsChecked="True" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavDisplays" Style="{StaticResource Nav}" GroupName="nav" Content="Displays"
-                                 Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavPresentations" Style="{StaticResource Nav}" GroupName="nav" Content="Presentations"
-                                 Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavHotkeys" Style="{StaticResource Nav}" GroupName="nav" Content="Hotkeys"
-                                 Checked="Nav_Checked" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
-        <!-- Content -->
-        <Grid Grid.Column="1">
+        <!-- ===================== DASHBOARD ===================== -->
+        <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="28,26,28,8">
-                <!-- Stream panel -->
-                <StackPanel x:Name="StreamPanel">
-                    <TextBlock Text="Stream" Style="{StaticResource SectionTitle}" />
-                    <TextBlock Text="Play a live RTSP feed. It opens fullscreen on the selected display."
-                               Style="{StaticResource SectionHint}" />
-                    <TextBlock Text="RTSP URL" Style="{StaticResource FieldLabel}" />
-                    <TextBox x:Name="UrlBox" Text="rtsp://" Margin="0,0,0,14" />
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="PlayButton" Style="{StaticResource AccentBtn}" Content="▶  Play"
-                                Click="PlayButton_Click" MinWidth="110" />
-                        <Button x:Name="StopButton" Style="{StaticResource Ghost}" Content="Stop"
-                                Click="StopButton_Click" IsEnabled="False" MinWidth="90" />
+            <!-- ===== TOP BAR ===== -->
+            <Border Grid.Row="0" Background="{StaticResource Bg}" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,0,0,1">
+                <DockPanel Margin="16,11">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource Accent}">
+                            <Path Data="M0,0 L7,4 L0,8 Z" Fill="{StaticResource Ink}" Stretch="Uniform"
+                                  Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="StreamOrchestrator" Foreground="{StaticResource TextHi}" FontSize="14.5"
+                                   FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" />
                     </StackPanel>
-                </StackPanel>
 
-                <!-- Displays panel -->
-                <StackPanel x:Name="DisplaysPanel" Visibility="Collapsed">
-                    <TextBlock Text="Displays" Style="{StaticResource SectionTitle}" />
-                    <TextBlock Text="Choose where the stream shows, and move or swap it between screens."
-                               Style="{StaticResource SectionHint}" />
-                    <TextBlock Text="Stream on" Style="{StaticResource FieldLabel}" />
-                    <DockPanel Margin="0,0,0,16" LastChildFill="True">
-                        <Button DockPanel.Dock="Right" x:Name="RefreshDisplaysButton" Style="{StaticResource GhostSmall}"
-                                Content="↻" Click="RefreshDisplaysButton_Click" ToolTip="Re-scan displays" Margin="8,0,0,0" />
-                        <ComboBox x:Name="MonitorCombo">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Label}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </DockPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
-                        <Button x:Name="MoveButton" Style="{StaticResource Ghost}" Content="Move stream  ⇄"
-                                Click="MoveButton_Click" IsEnabled="False" MinWidth="140"
-                                ToolTip="Send the stream to the other display (swaps with what's there)" />
-                        <Button x:Name="SwapButton" Style="{StaticResource Ghost}" Content="Swap displays  ⇄"
-                                Click="SwapButton_Click" IsEnabled="False" MinWidth="140"
-                                ToolTip="Exchange the contents of the two displays" />
-                    </StackPanel>
-                    <Border Background="{StaticResource CardAlt}" CornerRadius="8" Padding="14,12" Margin="0,16,0,16">
-                        <StackPanel>
-                            <TextBlock Text="Control panel" Foreground="{StaticResource TextMid}" FontSize="12"
-                                       FontWeight="SemiBold" Margin="0,0,0,10" />
-                            <DockPanel LastChildFill="True">
-                                <TextBlock DockPanel.Dock="Left" Text="Show on" Foreground="{StaticResource TextMid}"
-                                           FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <ComboBox x:Name="AppMonitorCombo" SelectionChanged="AppMonitorCombo_SelectionChanged">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Label}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </DockPanel>
+                    <!-- status pill -->
+                    <Border DockPanel.Dock="Left" x:Name="StatusPill" Background="#1D2124" BorderBrush="{StaticResource BorderSoft}"
+                            BorderThickness="1" CornerRadius="999" Padding="11,5" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="LiveDot" Width="9" Height="9" Fill="{StaticResource TextDim}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="LiveText" Text="Idle" Foreground="{StaticResource TextMid}" FontSize="12"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Foreground="{StaticResource TextDim}" FontSize="12" TextWrapping="Wrap"
-                               Text="Tip: customise keyboard shortcuts in the Hotkeys tab." />
-                </StackPanel>
+                    <!-- play / stop -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="PlayButton" Style="{StaticResource AccentBtn}" Content="▶  Play"
+                                Click="PlayButton_Click" MinWidth="96" Margin="0,0,8,0" />
+                        <Button x:Name="StopButton" Style="{StaticResource Ghost}" Content="■  Stop"
+                                Click="StopButton_Click" IsEnabled="False" MinWidth="84" Margin="0" />
+                    </StackPanel>
 
-                <!-- Presentations panel -->
-                <Grid x:Name="PresentationsPanel" Visibility="Collapsed">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="Presentations" Style="{StaticResource SectionTitle}" />
+                    <!-- url fills -->
+                    <TextBox x:Name="UrlBox" Text="rtsp://" VerticalAlignment="Center" Margin="0,0,12,0"
+                             FontFamily="Cascadia Code, Consolas, monospace" FontSize="12.5"
+                             ToolTip="RTSP stream URL" />
+                </DockPanel>
+            </Border>
 
-                    <!-- Filter: presentations-only toggle + title search -->
-                    <DockPanel Grid.Row="1" Margin="0,8,0,8" LastChildFill="True">
-                        <CheckBox DockPanel.Dock="Left" x:Name="PresOnlyCheck" Content="Presentations only"
-                                  IsChecked="True" Click="PresOnlyCheck_Click" Margin="0,0,12,0"
-                                  ToolTip="Show only slide apps, PDF/image viewers and browsers" />
-                        <Grid>
-                            <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" Padding="9,6" />
+            <!-- ===== BODY ===== -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="SourcesColumn" Width="304" MinWidth="248" MaxWidth="560" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MinWidth="360" />
+                </Grid.ColumnDefinitions>
+
+                <!-- SOURCES -->
+                <Border Grid.Column="0" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0">
+                    <DockPanel Margin="14,14">
+                        <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="2,0,0,10">
+                            <TextBlock DockPanel.Dock="Left" Text="SOURCES" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right" x:Name="RefreshWindowsButton" Style="{StaticResource GhostSmall}"
+                                    Content="↻" Click="RefreshWindowsButton_Click" Margin="0" Padding="9,5"
+                                    ToolTip="Re-scan open windows" />
+                        </DockPanel>
+
+                        <!-- segmented filter -->
+                        <Border DockPanel.Dock="Top" Background="#15181B" BorderBrush="{StaticResource BorderSoft}"
+                                BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,0,9">
+                            <UniformGrid Columns="3">
+                                <RadioButton x:Name="FilterAll" Style="{StaticResource SegItem}" GroupName="srcfilter"
+                                             Content="All" Checked="FilterMode_Checked" />
+                                <RadioButton x:Name="FilterPres" Style="{StaticResource SegItem}" GroupName="srcfilter"
+                                             Content="Presentations" IsChecked="True" Checked="FilterMode_Checked" />
+                                <RadioButton x:Name="FilterShows" Style="{StaticResource SegItem}" GroupName="srcfilter"
+                                             Content="Slide shows" Checked="FilterMode_Checked" />
+                            </UniformGrid>
+                        </Border>
+
+                        <!-- search -->
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" Padding="9,7" />
                             <TextBlock Text="Search windows…" Foreground="{StaticResource TextDim}" FontSize="12.5"
                                        Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                                 <TextBlock.Style>
@@ -415,109 +415,281 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Grid>
+
+                        <!-- cycle controls -->
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button x:Name="PrevButton" Style="{StaticResource GhostSmall}" Content="◀ Prev"
+                                    Click="PrevButton_Click" IsEnabled="False" MinWidth="62"
+                                    ToolTip="Cycle to the previous tracked presentation" />
+                            <Button x:Name="NextButton" Style="{StaticResource GhostSmall}" Content="Next ▶"
+                                    Click="NextButton_Click" IsEnabled="False" MinWidth="62"
+                                    ToolTip="Cycle to the next tracked presentation" />
+                            <Button x:Name="RestoreButton" Style="{StaticResource GhostSmall}" Content="Restore"
+                                    Click="RestoreButton_Click" IsEnabled="False" MinWidth="68" Margin="0"
+                                    ToolTip="Return moved windows to their original position" />
+                        </StackPanel>
+
+                        <!-- list -->
+                        <Border Background="{StaticResource CardAlt}" BorderBrush="{StaticResource BorderSoft}"
+                                BorderThickness="1" CornerRadius="9">
+                            <Grid>
+                                <TextBlock Foreground="{StaticResource TextDim}" FontSize="12.5" TextAlignment="Center"
+                                           TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="22"
+                                           Text="Nothing here yet.&#x0a;With “Slide shows” selected, start a PowerPoint show. Otherwise switch to “All” or clear the search.">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasItems, ElementName=WindowList}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ScrollViewer x:Name="SourcesScroll" VerticalScrollBarVisibility="Auto" Margin="4"
+                                              ScrollChanged="SourcesScroll_ScrollChanged">
+                                    <ItemsControl x:Name="WindowList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="Transparent" CornerRadius="8" Padding="8,7" Margin="2,1">
+                                                    <StackPanel>
+                                                        <DockPanel LastChildFill="True">
+                                                            <Border DockPanel.Dock="Left" Tag="rowpreview" Width="58" Height="34" CornerRadius="6"
+                                                                    Background="{StaticResource ScreenBg}" BorderBrush="{StaticResource BorderSoft}"
+                                                                    BorderThickness="1" Margin="0,0,10,0">
+                                                                <Path Stretch="Uniform" Width="14" Height="14"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                      Fill="{StaticResource TextDim}"
+                                                                      Data="M4,4H20A1,1 0 0,1 21,5V15A1,1 0 0,1 20,16H13V18H16V20H8V18H11V16H4A1,1 0 0,1 3,15V5A1,1 0 0,1 4,4M4,6V14H20V6H4Z" />
+                                                            </Border>
+                                                            <ToggleButton DockPanel.Dock="Right" Style="{StaticResource StarToggle}"
+                                                                          Content="★" IsChecked="{Binding IsTracked, Mode=TwoWay}"
+                                                                          Click="TrackChanged_Click" ToolTip="Track for Prev/Next cycling" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Chip}"
+                                                                    Content="▸ D2" Tag="1" Click="SendWindow_Click" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource Chip}"
+                                                                    Content="▸ D1" Tag="0" Click="SendWindow_Click" />
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextHi}"
+                                                                               FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                                                    <Border Background="{StaticResource Accent}" CornerRadius="4" Padding="4,0" Margin="7,0,0,0"
+                                                                            VerticalAlignment="Center"
+                                                                            Visibility="{Binding IsSlideShow, Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock Text="SHOW" Foreground="{StaticResource Ink}" FontSize="9" FontWeight="Bold" />
+                                                                    </Border>
+                                                                </StackPanel>
+                                                                <TextBlock Text="{Binding ProcessName}" Foreground="{StaticResource TextDim}"
+                                                                           FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                        <!-- slide-show extra action row -->
+                                                        <Button HorizontalAlignment="Left" Style="{StaticResource ChipAccent}"
+                                                                Content="Presenter ▸ primary" Margin="40,6,0,0" Click="PresenterToPrimary_Click"
+                                                                Visibility="{Binding IsSlideShow, Converter={StaticResource BoolToVis}}"
+                                                                ToolTip="Put this show's Presenter View on the primary display; send the show to the other display" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </DockPanel>
+                </Border>
+
+                <GridSplitter Grid.Column="1" DragDelta="Splitter_DragDelta" />
+
+                <!-- STAGE -->
+                <Grid Grid.Column="2" Margin="18,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
+                        <TextBlock DockPanel.Dock="Left" Text="DISPLAYS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Left" x:Name="StageInfo" Text="" Foreground="{StaticResource TextDim}"
+                                   FontSize="11.5" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <Button DockPanel.Dock="Right" x:Name="RefreshDisplaysButton" Style="{StaticResource GhostSmall}"
+                                Content="↻" Click="RefreshDisplaysButton_Click" Margin="0" Padding="9,5" ToolTip="Re-scan displays" />
+                        <Button DockPanel.Dock="Right" x:Name="MoveButton" Style="{StaticResource GhostSmall}" Content="Move stream"
+                                Click="MoveButton_Click" IsEnabled="False"
+                                ToolTip="Send the stream to the other display" />
                     </DockPanel>
 
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,12">
-                        <Button x:Name="PrevButton" Style="{StaticResource GhostSmall}" Content="◀ Prev"
-                                Click="PrevButton_Click" IsEnabled="False" MinWidth="66"
-                                ToolTip="Cycle to the previous tracked presentation" />
-                        <Button x:Name="NextButton" Style="{StaticResource GhostSmall}" Content="Next ▶"
-                                Click="NextButton_Click" IsEnabled="False" MinWidth="66"
-                                ToolTip="Cycle to the next tracked presentation" />
-                        <Button x:Name="RestoreButton" Style="{StaticResource GhostSmall}" Content="Restore"
-                                Click="RestoreButton_Click" IsEnabled="False" MinWidth="72"
-                                ToolTip="Return moved windows to their original position" />
-                        <Button x:Name="RefreshWindowsButton" Style="{StaticResource GhostSmall}" Content="Refresh"
-                                Click="RefreshWindowsButton_Click" MinWidth="72" />
-                    </StackPanel>
-                    <Border Grid.Row="3" Background="{StaticResource CardAlt}" BorderBrush="{StaticResource Border}"
-                            BorderThickness="1" CornerRadius="8">
-                      <Grid>
-                        <TextBlock Text="No presentation windows found.&#x0a;Uncheck “Presentations only” or clear the search to see all windows."
-                                   Foreground="{StaticResource TextDim}" FontSize="12.5" TextAlignment="Center"
-                                   TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasItems, ElementName=WindowList}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="4">
-                            <ItemsControl x:Name="WindowList">
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- CARD 1 -->
+                        <Border Grid.Column="0" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Border}"
+                                BorderThickness="1" CornerRadius="11" Padding="12">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="2,0,2,10">
+                                    <TextBlock DockPanel.Dock="Left" Text="Display 1" Foreground="{StaticResource TextHi}"
+                                               FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Border DockPanel.Dock="Left" x:Name="Disp1Badge" Background="#122422" CornerRadius="5"
+                                            Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="Disp1BadgeText" Text="primary" Foreground="{StaticResource Accent}"
+                                                   FontSize="9.5" FontWeight="Bold" />
+                                    </Border>
+                                    <TextBlock DockPanel.Dock="Right" x:Name="Disp1Res" Text="-" Foreground="{StaticResource TextDim}"
+                                               FontSize="10.5" FontFamily="Cascadia Code, Consolas, monospace" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="2,10,2,0" LastChildFill="True">
+                                    <Ellipse DockPanel.Dock="Left" x:Name="Disp1OccDot" Width="8" Height="8"
+                                             Fill="{StaticResource TextDim}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="Disp1Occ" Text="Empty" Foreground="{StaticResource TextMid}"
+                                               FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <Border x:Name="Disp1Preview" Background="{StaticResource ScreenBg}" CornerRadius="7"
+                                        BorderBrush="{StaticResource BorderSoft}" BorderThickness="1" MinHeight="150"
+                                        SizeChanged="Preview_SizeChanged">
+                                    <TextBlock x:Name="Disp1Empty" Text="No signal" Foreground="{StaticResource TextDim}"
+                                               FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- SWAP -->
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="14,0">
+                            <Button x:Name="SwapButton" Style="{StaticResource SwapBtn}" Click="SwapButton_Click"
+                                    IsEnabled="False" Content="⇄" FontSize="22" ToolTip="Exchange the two displays" />
+                            <TextBlock Text="SWAP" Style="{StaticResource Eyebrow}" HorizontalAlignment="Center" Margin="0,7,0,0" />
+                        </StackPanel>
+
+                        <!-- CARD 2 -->
+                        <Border Grid.Column="2" x:Name="Disp2Card" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Border}"
+                                BorderThickness="1" CornerRadius="11" Padding="12">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="2,0,2,10">
+                                    <TextBlock DockPanel.Dock="Left" Text="Display 2" Foreground="{StaticResource TextHi}"
+                                               FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Border DockPanel.Dock="Left" x:Name="Disp2Badge" Background="#252A2F" CornerRadius="5"
+                                            Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="Disp2BadgeText" Text="extend" Foreground="{StaticResource TextMid}"
+                                                   FontSize="9.5" FontWeight="Bold" />
+                                    </Border>
+                                    <TextBlock DockPanel.Dock="Right" x:Name="Disp2Res" Text="-" Foreground="{StaticResource TextDim}"
+                                               FontSize="10.5" FontFamily="Cascadia Code, Consolas, monospace" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="2,10,2,0" LastChildFill="True">
+                                    <Ellipse DockPanel.Dock="Left" x:Name="Disp2OccDot" Width="8" Height="8"
+                                             Fill="{StaticResource TextDim}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="Disp2Occ" Text="Empty" Foreground="{StaticResource TextMid}"
+                                               FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <Border x:Name="Disp2Preview" Background="{StaticResource ScreenBg}" CornerRadius="7"
+                                        BorderBrush="{StaticResource BorderSoft}" BorderThickness="1" MinHeight="150"
+                                        SizeChanged="Preview_SizeChanged">
+                                    <TextBlock x:Name="Disp2Empty" Text="No signal" Foreground="{StaticResource TextDim}"
+                                               FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- ===== UTILITY BAR ===== -->
+            <Border Grid.Row="2" Background="#141619" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,1,0,0">
+                <DockPanel Margin="14,8">
+                    <ToggleButton DockPanel.Dock="Left" x:Name="PinPanelToggle" Style="{StaticResource UtilToggle}"
+                                  Click="PinPanelToggle_Click" ToolTip="Keep this control panel above other windows">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stretch="Uniform" Width="14" Height="14" VerticalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                  Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                            <TextBlock Text="Pin panel" Margin="7,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton DockPanel.Dock="Left" x:Name="StreamOnTopToggle" Style="{StaticResource UtilToggle}"
+                                  Click="StreamOnTopToggle_Click" ToolTip="Keep the stream above presentations on its display">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stretch="Uniform" Width="14" Height="14" VerticalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                  Data="M3,13H5V11H3V13M3,17H5V15H3V17M5,21V19H3A2,2 0 0,0 5,21M3,9H5V7H3V9M17,3H7A2,2 0 0,0 5,5H19A2,2 0 0,0 17,3M19,17H21V15H19V17M19,13H21V11H19V13M9,21H11V19H9V21M19,21A2,2 0 0,0 21,19H19V21M19,9H21V7H19V9M13,21H15V19H13V21M19,5V3A2,2 0 0,0 21,5H19M7,17H17V7H7V17Z" />
+                            <TextBlock Text="Stream on top" Margin="7,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <TextBlock DockPanel.Dock="Right" x:Name="VersionText" Text="v0.4.0" Foreground="{StaticResource TextDim}"
+                               FontSize="11" VerticalAlignment="Center" Margin="12,0,2,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="⚙ Settings"
+                            Click="OpenSettings_Click" Margin="0,0,0,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="⌨ Hotkeys"
+                            Click="OpenHotkeys_Click" Margin="0,0,8,0" />
+
+                    <TextBlock x:Name="StatusText" Text="Ready." Foreground="{StaticResource TextMid}" FontSize="12"
+                               VerticalAlignment="Center" Margin="12,0,12,0" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===================== SETTINGS / HOTKEYS OVERLAY ===================== -->
+        <Grid x:Name="SettingsOverlay" Visibility="Collapsed" Background="#C40D0F11">
+            <Border HorizontalAlignment="Right" Width="440" Background="{StaticResource Bg}"
+                    BorderBrush="{StaticResource Border}" BorderThickness="1,0,0,0">
+                <DockPanel Margin="20,18">
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,16">
+                        <TextBlock DockPanel.Dock="Left" x:Name="OverlayTitle" Text="Settings" Foreground="{StaticResource TextHi}"
+                                   FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="✕ Close"
+                                Click="CloseSettings_Click" Margin="0" />
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <!-- Displays -->
+                            <TextBlock Text="DISPLAYS" Style="{StaticResource Eyebrow}" Margin="0,0,0,8" />
+                            <TextBlock Text="Default stream display" Foreground="{StaticResource TextMid}" FontSize="12" Margin="2,0,0,6" />
+                            <ComboBox x:Name="MonitorCombo" Margin="0,0,0,12">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="Show this control panel on" Foreground="{StaticResource TextMid}" FontSize="12" Margin="2,0,0,6" />
+                            <ComboBox x:Name="AppMonitorCombo" SelectionChanged="AppMonitorCombo_SelectionChanged" Margin="0,0,0,20">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+
+                            <!-- Hotkeys -->
+                            <TextBlock x:Name="HotkeysHeader" Text="GLOBAL HOTKEYS" Style="{StaticResource Eyebrow}" Margin="0,0,0,4" />
+                            <TextBlock Text="Work even while the stream is fullscreen. Click Set, then press a combo with a modifier."
+                                       Foreground="{StaticResource TextDim}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            <ItemsControl x:Name="HotkeyList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="Transparent" CornerRadius="6" Padding="8,2" Margin="2,1">
-                                            <DockPanel LastChildFill="True">
-                                                <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsTracked, Mode=TwoWay}"
-                                                          Click="TrackChanged_Click" Margin="0,0,10,0"
-                                                          ToolTip="Track for Prev/Next cycling" />
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}"
-                                                        Content="→ D2" Tag="1" Click="SendWindow_Click" MinWidth="46" Margin="0" />
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}"
-                                                        Content="→ D1" Tag="0" Click="SendWindow_Click" MinWidth="46" Margin="0,0,6,0" />
-                                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextHi}"
-                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
+                                        <Border Background="{StaticResource CardAlt}" BorderBrush="{StaticResource BorderSoft}"
+                                                BorderThickness="1" CornerRadius="8" Margin="0,0,0,6">
+                                            <DockPanel LastChildFill="True" Margin="10,8">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Clear"
+                                                        Click="ClearHotkey_Click" Margin="6,0,0,0" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Set"
+                                                        Click="SetHotkey_Click" Margin="0" />
+                                                <Border DockPanel.Dock="Right" Background="#16181A" BorderBrush="{StaticResource Border}"
+                                                        BorderThickness="1" CornerRadius="6" Padding="9,5" MinWidth="150" Margin="6,0,8,0">
+                                                    <TextBlock Text="{Binding Display}" Foreground="{StaticResource TextHi}"
+                                                               FontSize="12" HorizontalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextMid}" FontSize="13"
+                                                           VerticalAlignment="Center" />
                                             </DockPanel>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
-                      </Grid>
-                    </Border>
-                </Grid>
-
-                <!-- Hotkeys panel -->
-                <StackPanel x:Name="HotkeysPanel" Visibility="Collapsed">
-                    <TextBlock Text="Hotkeys" Style="{StaticResource SectionTitle}" />
-                    <TextBlock Text="Global shortcuts that work even while the stream is fullscreen. Click Set, then press a combo (with Ctrl / Alt / Shift / Win)."
-                               Style="{StaticResource SectionHint}" />
-                    <Border Background="{StaticResource CardAlt}" BorderBrush="{StaticResource Border}"
-                            BorderThickness="1" CornerRadius="8">
-                        <ItemsControl x:Name="HotkeyList" Margin="4">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel LastChildFill="True" Margin="8,7">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Clear"
-                                                Click="ClearHotkey_Click" MinWidth="56" Margin="6,0,0,0" />
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Set"
-                                                Click="SetHotkey_Click" MinWidth="56" />
-                                        <Border DockPanel.Dock="Right" Background="#16181A" BorderThickness="1"
-                                                CornerRadius="6" Padding="10,5" MinWidth="175" Margin="10,0,10,0">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="BorderBrush" Value="{StaticResource Border}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Capturing}" Value="True">
-                                                            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="{Binding Display}" Foreground="{StaticResource TextHi}"
-                                                       FontSize="12.5" VerticalAlignment="Center" TextAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </Border>
-                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextHi}" FontSize="13"
-                                                   VerticalAlignment="Center" />
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Border>
-                </StackPanel>
-            </Grid>
-
-            <!-- Status bar -->
-            <Border Grid.Row="1" Background="{StaticResource CardAlt}" BorderThickness="0,1,0,0"
-                    BorderBrush="{StaticResource Border}">
-                <TextBlock x:Name="StatusText" Text="Ready." Foreground="{StaticResource TextMid}" FontSize="12.5"
-                           Margin="28,9" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
             </Border>
         </Grid>
     </Grid>

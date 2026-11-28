@@ -6,7 +6,7 @@ namespace StreamOrchestrator.Player;
 /// <summary>
 /// Hosts a native child window inside the WPF visual tree. libmpv renders video directly into this
 /// window's HWND (passed as its <c>wid</c>), which keeps decoding/compositing off the WPF render
-/// thread — essential for low-latency playback.
+/// thread, essential for low-latency playback.
 ///
 /// The window is created from a private class whose background brush is black, so while mpv is not
 /// painting (loading, between files, or after stop) the surface erases to black instead of the
