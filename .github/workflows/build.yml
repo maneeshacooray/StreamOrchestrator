@@ -61,5 +61,5 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" `
             "installer/Output/StreamOrchestrator-Setup.exe#StreamOrchestrator-Setup.exe" `
-            --title "${{ github.ref_name }} — StreamOrchestrator" `
+            --title "StreamOrchestrator ${{ github.ref_name }}" `
             --notes "Automated release. Download StreamOrchestrator-Setup.exe below — self-contained, no .NET/mpv needed. The installer is unsigned, so Windows SmartScreen may prompt (More info -> Run anyway)."
