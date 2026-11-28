@@ -2,9 +2,12 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using StreamOrchestrator.Config;
 using StreamOrchestrator.Display;
@@ -16,8 +19,10 @@ using StreamOrchestrator.Windows;
 namespace StreamOrchestrator;
 
 /// <summary>
-/// Control panel: owns the stream URL, display selection, the borderless <see cref="StreamWindow"/>,
-/// and the <see cref="LayoutController"/> that moves/swaps surfaces between the two displays.
+/// Control-room dashboard: the stream URL and transport at the top, a live view of both displays
+/// (with DWM window previews) in the middle, a sources list on the left, and a utility bar below.
+/// Owns the borderless <see cref="StreamWindow"/> and the <see cref="LayoutController"/> that
+/// moves/swaps surfaces between the two displays.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -30,6 +35,14 @@ public partial class MainWindow : Window
     private HotkeyService? _hotkeys;
     private AppSettings _settings = new();
     private bool _suppressAppMonitorChange;
+
+    // Live DWM previews, one per display card.
+    private WindowThumbnail? _preview0;
+    private WindowThumbnail? _preview1;
+    private bool _overlayOpen;
+
+    // Live DWM previews for each visible source row, keyed by window handle.
+    private readonly Dictionary<IntPtr, WindowThumbnail> _rowThumbs = new();
 
     private sealed record HotkeyAction(string Id, string Name, Action Invoke, uint DefaultMods, uint DefaultVk);
     private List<HotkeyAction> _hotkeyActions = null!;
@@ -50,6 +63,7 @@ public partial class MainWindow : Window
 
         Loaded += (_, _) =>
         {
+            InitPulse();
             LoadSettings();
             LoadMonitors();
             ApplyPanelPreferences();
@@ -57,12 +71,30 @@ public partial class MainWindow : Window
             RefreshHotkeyRows();
             RefreshWindows();
             _windowRefreshTimer.Start();
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            _preview0 = new WindowThumbnail(hwnd);
+            _preview1 = new WindowThumbnail(hwnd);
+
+            SizeChanged += (_, _) => UpdateAllThumbnails();
+            StateChanged += (_, _) => UpdateAllThumbnails();
+            LocationChanged += (_, _) => UpdateAllThumbnails();
+
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                RefreshStage();
+                UpdateSourceThumbnails();
+            }));
         };
         Closing += (_, _) =>
         {
             _windowRefreshTimer.Stop();
             SaveSettings();
             _layout.RestoreWindows();
+            _preview0?.Dispose();
+            _preview1?.Dispose();
+            foreach (var t in _rowThumbs.Values) t.Dispose();
+            _rowThumbs.Clear();
             _hotkeys?.Dispose();
             _stream?.ShutDown();
         };
@@ -71,7 +103,9 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        _hotkeys = new HotkeyService(new WindowInteropHelper(this).Handle);
+        var handle = new WindowInteropHelper(this).Handle;
+        DwmInterop.ApplyDarkTitleBar(handle);  // dark native title bar to match the theme
+        _hotkeys = new HotkeyService(handle);
         // Actual bindings are registered in Loaded, once settings are read.
     }
 
@@ -127,7 +161,7 @@ public partial class MainWindow : Window
         _captureOldDisplay = row.Display;
         row.Capturing = true;
         row.Display = "Press a key combo…  (Esc to cancel)";
-        StatusText.Text = "Listening for a hotkey… hold modifiers (Ctrl/Alt/Shift/Win) and press a key.";
+        StatusText.Text = "Listening for a hotkey. Hold modifiers (Ctrl/Alt/Shift/Win) and press a key.";
         Focus();
     }
 
@@ -167,7 +201,7 @@ public partial class MainWindow : Window
 
         var failed = RegisterHotkeys();
         StatusText.Text = failed.Contains(row.Name)
-            ? $"“{row.Display}” is already in use by another app — pick another."
+            ? $"“{row.Display}” is already in use by another app. Pick another."
             : $"Set {row.Name} to {row.Display}.";
     }
 
@@ -184,13 +218,19 @@ public partial class MainWindow : Window
         _captureOldDisplay = null;
     }
 
+    // ---- Settings persistence ----
+
     private void LoadSettings()
     {
         _settings = SettingsService.Load();
         if (!string.IsNullOrWhiteSpace(_settings.LastUrl)) UrlBox.Text = _settings.LastUrl;
         StreamOnTopToggle.IsChecked = _settings.StreamAlwaysOnTop;
-        PresOnlyCheck.IsChecked = _settings.PresentationsOnly;
-        SlideShowOnlyCheck.IsChecked = _settings.SlideShowsOnly;
+        switch (_settings.SourceFilter)
+        {
+            case 0: FilterAll.IsChecked = true; break;
+            case 2: FilterShows.IsChecked = true; break;
+            default: FilterPres.IsChecked = true; break;
+        }
         _windowView.Refresh();
     }
 
@@ -199,8 +239,7 @@ public partial class MainWindow : Window
         _settings.LastUrl = UrlBox.Text?.Trim();
         _settings.LastDisplayIndex = MonitorCombo.SelectedIndex;
         _settings.StreamAlwaysOnTop = StreamOnTopToggle.IsChecked == true;
-        _settings.PresentationsOnly = PresOnlyCheck.IsChecked == true;
-        _settings.SlideShowsOnly = SlideShowOnlyCheck.IsChecked == true;
+        _settings.SourceFilter = CurrentFilterMode();
         _settings.PinControlPanelOnTop = PinPanelToggle.IsChecked == true;
         _settings.AppDisplayIndex = AppMonitorCombo.SelectedIndex;
         SettingsService.Save(_settings);
@@ -217,7 +256,7 @@ public partial class MainWindow : Window
             MonitorCombo.SelectedIndex = idx >= 0 && idx < monitors.Count ? idx : 0;
         }
 
-        // Populate the "Show on" combo, reflecting where this window currently sits.
+        // Populate the control-panel display combo, reflecting where this window currently sits.
         _suppressAppMonitorChange = true;
         AppMonitorCombo.ItemsSource = monitors;
         AppMonitorCombo.SelectedIndex = monitors.Count > 0 ? IndexOfCurrentAppMonitor(monitors) : -1;
@@ -226,10 +265,16 @@ public partial class MainWindow : Window
         bool multi = monitors.Count >= 2;
         SwapButton.IsEnabled = multi;
         MoveButton.IsEnabled = multi && _stream is not null;
+        StageInfo.Text = multi
+            ? $"{monitors.Count} displays, extend mode"
+            : "Single display (move and swap need a second screen)";
         StatusText.Text = multi
             ? $"{monitors.Count} displays detected."
-            : "Single display detected — move/swap disabled.";
+            : "Single display detected.";
+        RefreshStage();
     }
+
+    // ---- Sources list ----
 
     private void RefreshWindows()
     {
@@ -275,24 +320,24 @@ public partial class MainWindow : Window
 
         // In slide-show mode the filter depends on IsSlideShow, which changes without an
         // add/remove, so re-run the filter to reflect shows starting/ending.
-        if (SlideShowOnlyCheck?.IsChecked == true) _windowView.Refresh();
+        if (FilterShows?.IsChecked == true) _windowView.Refresh();
 
         UpdateTracked();
+        ScheduleSourceThumbs();
 
         WindowItem Add(WindowItem item) { _windowItems.Add(item); return item; }
     }
 
+    private int CurrentFilterMode() =>
+        FilterShows?.IsChecked == true ? 2 : FilterAll?.IsChecked == true ? 0 : 1;
+
     private bool FilterWindow(object obj)
     {
         if (obj is not WindowItem w) return false;
-        if (SlideShowOnlyCheck?.IsChecked == true)
-        {
-            if (!w.IsSlideShow) return false;
-        }
-        else if (PresOnlyCheck?.IsChecked == true && !w.IsPresentationApp)
-        {
-            return false;
-        }
+        int mode = CurrentFilterMode();
+        if (mode == 2 && !w.IsSlideShow) return false;
+        if (mode == 1 && !w.IsPresentationApp) return false;
+
         var q = SearchBox?.Text?.Trim();
         if (!string.IsNullOrEmpty(q) &&
             w.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
@@ -300,48 +345,18 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _windowView.Refresh();
-
-    private void PresOnlyCheck_Click(object sender, RoutedEventArgs e) => _windowView.Refresh();
-
-    private void SlideShowOnlyCheck_Click(object sender, RoutedEventArgs e)
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        RefreshWindows();        // pick up any shows that started/ended since the last tick
         _windowView.Refresh();
+        ScheduleSourceThumbs();
     }
 
-    /// <summary>Puts the selected show's Presenter View on the primary display and the slide show
-    /// itself on the other display (so the stream can still be swapped around it).</summary>
-    private void PresenterToPrimary_Click(object sender, RoutedEventArgs e)
+    private void FilterMode_Checked(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: WindowItem item }) return;
-
-        var monitors = MonitorService.GetMonitors();
-        var primary = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors.FirstOrDefault();
-        if (primary is null) { StatusText.Text = "No display available."; return; }
-
-        if (!item.HasPresenterView)
-        {
-            StatusText.Text = "No Presenter View for this show — enable “Use Presenter View” " +
-                              "in PowerPoint (Slide Show tab), then Refresh and retry.";
-            return;
-        }
-
-        // Presenter View → primary display, brought to the front.
-        WindowMover.MoveToMonitor(item.PresenterHandle, primary);
-        NativeMethods.SetForegroundWindow(item.PresenterHandle);
-
-        if (monitors.Count >= 2)
-        {
-            int otherIndex = primary.Index == 0 ? 1 : 0;
-            _layout.AssignToDisplay(otherIndex, new WindowSurface(item.Handle, item.Title));
-            StatusText.Text = $"Presenter View on {primary.Label}; slide show on Display {otherIndex + 1}.";
-        }
-        else
-        {
-            StatusText.Text = "Presenter View moved to the primary display (single display — slide show not separated).";
-        }
-        RestoreButton.IsEnabled = WindowMover.HasRestorable;
+        if (_windowView is null) return;       // fires during XAML parse before wiring is ready
+        RefreshWindows();
+        _windowView.Refresh();
+        ScheduleSourceThumbs();
     }
 
     private void UpdateTracked()
@@ -362,6 +377,8 @@ public partial class MainWindow : Window
     }
 
     private MonitorInfo? SelectedMonitor => MonitorCombo.SelectedItem as MonitorInfo;
+
+    // ---- Stream ----
 
     private void PlayButton_Click(object sender, RoutedEventArgs e)
     {
@@ -387,7 +404,8 @@ public partial class MainWindow : Window
 
             StopButton.IsEnabled = true;
             MoveButton.IsEnabled = _layout.MonitorCount >= 2;
-            StatusText.Text = $"Playing on {monitor.Label}";
+            StatusText.Text = $"Playing on {monitor.Label}.";
+            RefreshStage();
         }
         catch (Exception ex)
         {
@@ -399,23 +417,31 @@ public partial class MainWindow : Window
     {
         _stream?.Stop();
         _stream?.Hide();        // remove the fullscreen surface from the display
+        if (_streamSurface is not null) _layout.Remove(_streamSurface.Key);
         StopButton.IsEnabled = false;
         MoveButton.IsEnabled = false;
         StatusText.Text = "Stopped.";
         SetLive("Idle", IdleBrush);
+        RefreshStage();
     }
 
     private void MoveButton_Click(object sender, RoutedEventArgs e)
     {
         if (_streamSurface is null) return;
         if (_layout.MoveSurfaceToOtherDisplay(_streamSurface.Key))
+        {
             StatusText.Text = "Moved the stream to the other display.";
+            RefreshStage();
+        }
     }
 
     private void SwapButton_Click(object sender, RoutedEventArgs e)
     {
         if (_layout.Swap())
+        {
             StatusText.Text = "Swapped the two displays.";
+            RefreshStage();
+        }
     }
 
     private void SendWindow_Click(object sender, RoutedEventArgs e)
@@ -431,10 +457,21 @@ public partial class MainWindow : Window
 
         _layout.AssignToDisplay(displayIndex, new WindowSurface(item.Handle, item.Title));
         RestoreButton.IsEnabled = WindowMover.HasRestorable;
-        StatusText.Text = $"Sent \"{item.Title}\" to Display {displayIndex + 1}.";
+        StatusText.Text = $"Sent “{item.Title}” to Display {displayIndex + 1}.";
+        RefreshStage();
     }
 
-    private void TrackChanged_Click(object sender, RoutedEventArgs e) => UpdateTracked();
+    private void TrackChanged_Click(object sender, RoutedEventArgs e)
+    {
+        // Only one window can be starred at a time: starring one clears the rest.
+        if (sender is ToggleButton { IsChecked: true, DataContext: WindowItem starred })
+        {
+            foreach (var it in _windowItems)
+                if (!ReferenceEquals(it, starred) && it.IsTracked)
+                    it.IsTracked = false;
+        }
+        UpdateTracked();
+    }
 
     private void PrevButton_Click(object sender, RoutedEventArgs e) => Cycle(-1);
 
@@ -449,7 +486,8 @@ public partial class MainWindow : Window
             return;
         }
         RestoreButton.IsEnabled = WindowMover.HasRestorable;
-        StatusText.Text = $"Showing \"{surface.Name}\" on Display {CycleTargetDisplay() + 1}.";
+        StatusText.Text = $"Showing “{surface.Name}” on Display {CycleTargetDisplay() + 1}.";
+        RefreshStage();
     }
 
     private void RestoreButton_Click(object sender, RoutedEventArgs e)
@@ -458,6 +496,43 @@ public partial class MainWindow : Window
         RestoreButton.IsEnabled = false;
         StatusText.Text = "Restored moved windows.";
     }
+
+    /// <summary>Puts the selected show's Presenter View on the primary display and the slide show
+    /// itself on the other display (so the stream can still be swapped around it).</summary>
+    private void PresenterToPrimary_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: WindowItem item }) return;
+
+        var monitors = MonitorService.GetMonitors();
+        var primary = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors.FirstOrDefault();
+        if (primary is null) { StatusText.Text = "No display available."; return; }
+
+        if (!item.HasPresenterView)
+        {
+            StatusText.Text = "No Presenter View for this show. Turn on “Use Presenter View” " +
+                              "in PowerPoint (Slide Show tab), then Refresh and retry.";
+            return;
+        }
+
+        // Presenter View to the primary display, brought to the front.
+        WindowMover.MoveToMonitor(item.PresenterHandle, primary);
+        NativeMethods.SetForegroundWindow(item.PresenterHandle);
+
+        if (monitors.Count >= 2)
+        {
+            int otherIndex = primary.Index == 0 ? 1 : 0;
+            _layout.AssignToDisplay(otherIndex, new WindowSurface(item.Handle, item.Title));
+            StatusText.Text = $"Presenter View on {primary.Label}; slide show on Display {otherIndex + 1}.";
+        }
+        else
+        {
+            StatusText.Text = "Presenter View moved to the primary display (single display, show not separated).";
+        }
+        RestoreButton.IsEnabled = WindowMover.HasRestorable;
+        RefreshStage();
+    }
+
+    // ---- Always-on-top toggles ----
 
     private void StreamOnTopToggle_Click(object sender, RoutedEventArgs e) => ApplyAlwaysOnTop();
 
@@ -541,28 +616,79 @@ public partial class MainWindow : Window
         return 0;
     }
 
-    private void Nav_Checked(object sender, RoutedEventArgs e)
+    // ---- Settings / hotkeys overlay ----
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e) => ShowOverlay("Settings");
+
+    private void OpenHotkeys_Click(object sender, RoutedEventArgs e) => ShowOverlay("Hotkeys");
+
+    private void ShowOverlay(string title)
     {
-        // Can fire during XAML parse before the panels exist; guard until they do.
-        if (StreamPanel is null || DisplaysPanel is null || PresentationsPanel is null || HotkeysPanel is null) return;
-        if (_capturingActionId is not null) CancelCapture();
-        StreamPanel.Visibility = NavStream.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        DisplaysPanel.Visibility = NavDisplays.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        PresentationsPanel.Visibility = NavPresentations.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        HotkeysPanel.Visibility = NavHotkeys.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        OverlayTitle.Text = title;
+        SettingsOverlay.Visibility = Visibility.Visible;
+        _overlayOpen = true;
+        UpdateAllThumbnails();   // hide previews so they don't draw over the overlay
     }
 
-    private static readonly System.Windows.Media.Brush LiveBrush =
-        new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2D, 0xD4, 0xBF));
-    private static readonly System.Windows.Media.Brush WarnBrush =
-        new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23));
-    private static readonly System.Windows.Media.Brush IdleBrush =
-        new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6B, 0x72, 0x79));
+    private void CloseSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_capturingActionId is not null) CancelCapture();
+        SettingsOverlay.Visibility = Visibility.Collapsed;
+        _overlayOpen = false;
+        SaveSettings();
+        UpdateAllThumbnails();
+    }
 
-    private void SetLive(string text, System.Windows.Media.Brush brush)
+    // ---- Status pill ----
+
+    private static readonly Brush LiveBrush =
+        new SolidColorBrush(Color.FromRgb(0x2D, 0xD4, 0xBF));
+    private static readonly Brush WarnBrush =
+        new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+    private static readonly Brush IdleBrush =
+        new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x79));
+
+    private void SetLive(string text, Brush brush, bool pulse = false)
     {
         LiveText.Text = text;
         LiveDot.Fill = brush;
+        LiveText.Foreground = brush;
+        SetPulsing(pulse);
+    }
+
+    private ScaleTransform? _dotScale;
+
+    private void InitPulse()
+    {
+        _dotScale = new ScaleTransform(1, 1);
+        LiveDot.RenderTransformOrigin = new Point(0.5, 0.5);
+        LiveDot.RenderTransform = _dotScale;
+    }
+
+    /// <summary>Pulses the status dot (opacity + scale) while the stream is live or reconnecting.</summary>
+    private void SetPulsing(bool on)
+    {
+        if (_dotScale is null) return;
+        if (on)
+        {
+            var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+            var dur = new Duration(TimeSpan.FromMilliseconds(750));
+            var op = new DoubleAnimation(1.0, 0.3, dur)
+            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease };
+            var sc = new DoubleAnimation(1.0, 1.35, dur)
+            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease };
+            LiveDot.BeginAnimation(OpacityProperty, op);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleXProperty, sc);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleYProperty, sc);
+        }
+        else
+        {
+            LiveDot.BeginAnimation(OpacityProperty, null);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            LiveDot.Opacity = 1;
+            _dotScale.ScaleX = _dotScale.ScaleY = 1;
+        }
     }
 
     private void EnsureStreamWindow()
@@ -576,19 +702,181 @@ public partial class MainWindow : Window
             switch (status)
             {
                 case Player.PlaybackStatus.Live:
-                    StatusText.Text = "Live"; SetLive("Live", LiveBrush); break;
+                    StatusText.Text = "Live."; SetLive("Live", LiveBrush, pulse: true); break;
                 case Player.PlaybackStatus.Reconnecting:
-                    StatusText.Text = "Reconnecting…"; SetLive("Reconnecting", WarnBrush); break;
+                    StatusText.Text = "Reconnecting…"; SetLive("Reconnecting", WarnBrush, pulse: true); break;
                 case Player.PlaybackStatus.Ended:
                     StatusText.Text = "Stream ended."; SetLive("Idle", IdleBrush); break;
             }
+            RefreshStage();
         };
         _stream.Closed += (_, _) =>
         {
+            if (_streamSurface is not null) _layout.Remove(_streamSurface.Key);
             _stream = null;
             _streamSurface = null;
             StopButton.IsEnabled = false;
             MoveButton.IsEnabled = false;
+            RefreshStage();
+        };
+    }
+
+    // ---- The two-display stage + live previews ----
+
+    private void RefreshStage()
+    {
+        UpdateCard(0, _layout.DisplayAt(0), _layout.OccupantAt(0),
+            Disp1Badge, Disp1BadgeText, Disp1Res, Disp1Occ, Disp1OccDot, Disp1Empty, null);
+        UpdateCard(1, _layout.DisplayAt(1), _layout.OccupantAt(1),
+            Disp2Badge, Disp2BadgeText, Disp2Res, Disp2Occ, Disp2OccDot, Disp2Empty, Disp2Card);
+        UpdateThumbnailLayout();
+    }
+
+    private void UpdateCard(int index, MonitorInfo? monitor, ISurface? occupant,
+        Border badge, TextBlock badgeText, TextBlock res, TextBlock occ, System.Windows.Shapes.Ellipse occDot,
+        TextBlock empty, Border? card)
+    {
+        bool connected = monitor is not null;
+        if (card is not null) { card.Opacity = connected ? 1.0 : 0.5; card.IsEnabled = connected; }
+
+        if (!connected)
+        {
+            badgeText.Text = "not connected";
+            res.Text = "-";
+            occ.Text = "No display";
+            occDot.Fill = IdleBrush;
+            empty.Text = "Not connected";
+            empty.Visibility = Visibility.Visible;
+            return;
+        }
+
+        badgeText.Text = monitor!.IsPrimary ? "primary" : "extend";
+        badge.Background = new SolidColorBrush(monitor.IsPrimary
+            ? Color.FromRgb(0x12, 0x24, 0x22) : Color.FromRgb(0x25, 0x2A, 0x2F));
+        badgeText.Foreground = monitor.IsPrimary ? LiveBrush : new SolidColorBrush(Color.FromRgb(0xAE, 0xB4, 0xBA));
+        res.Text = $"{monitor.Width}×{monitor.Height}";
+
+        if (occupant is null)
+        {
+            occ.Text = "Empty";
+            occDot.Fill = IdleBrush;
+            empty.Text = "No signal";
+            empty.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            occ.Text = occupant.Name;
+            occDot.Fill = occupant.IsStream ? LiveBrush : new SolidColorBrush(Color.FromRgb(0xAE, 0xB4, 0xBA));
+            empty.Visibility = Visibility.Collapsed;
+        }
+
+        var thumb = index == 0 ? _preview0 : _preview1;
+        thumb?.SetSource(occupant?.PreviewHandle ?? IntPtr.Zero);
+    }
+
+    private void Preview_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateThumbnailLayout();
+
+    private void UpdateAllThumbnails()
+    {
+        UpdateThumbnailLayout();
+        UpdateSourceThumbnails();
+    }
+
+    private void UpdateThumbnailLayout()
+    {
+        bool minimized = WindowState == WindowState.Minimized;
+        PlaceThumbnail(_preview0, Disp1Preview, _layout.DisplayAt(0) is not null && !minimized);
+        PlaceThumbnail(_preview1, Disp2Preview, _layout.DisplayAt(1) is not null && !minimized);
+    }
+
+    private void SourcesScroll_ScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateSourceThumbnails();
+
+    private void ScheduleSourceThumbs() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdateSourceThumbnails));
+
+    /// <summary>Keeps a live DWM preview on each visible source row, clipped to the list's viewport.</summary>
+    private void UpdateSourceThumbnails()
+    {
+        if (!IsLoaded || WindowList is null || _rowThumbs is null) return;
+
+        var destHwnd = new WindowInteropHelper(this).Handle;
+        bool suspended = _overlayOpen || WindowState == WindowState.Minimized || !IsVisible;
+        var viewport = GetPhysicalRect(SourcesScroll);
+
+        var liveHandles = new HashSet<IntPtr>();
+        foreach (var obj in WindowList.Items)
+        {
+            if (obj is not WindowItem item || item.Handle == IntPtr.Zero) continue;
+            liveHandles.Add(item.Handle);
+
+            if (!_rowThumbs.TryGetValue(item.Handle, out var thumb))
+            {
+                thumb = new WindowThumbnail(destHwnd);
+                _rowThumbs[item.Handle] = thumb;
+            }
+            thumb.SetSource(item.Handle);
+
+            var tile = FindRowPreview(WindowList.ItemContainerGenerator.ContainerFromItem(obj));
+            if (suspended || tile is null)
+            {
+                thumb.Hide();
+                continue;
+            }
+
+            var rect = GetPhysicalRect(tile);
+            // Only show rows fully inside the scrolling viewport so previews don't spill over the list.
+            bool inView = rect.Width > 2 && rect.Height > 2 &&
+                          rect.Top >= viewport.Top - 1 && rect.Bottom <= viewport.Bottom + 1;
+            thumb.Place(rect, inView);
+        }
+
+        // Drop previews for rows that are no longer present.
+        foreach (var handle in _rowThumbs.Keys.Where(h => !liveHandles.Contains(h)).ToList())
+        {
+            _rowThumbs[handle].Dispose();
+            _rowThumbs.Remove(handle);
+        }
+    }
+
+    private static Border? FindRowPreview(DependencyObject? container)
+    {
+        if (container is null) return null;
+        if (container is Border { Tag: "rowpreview" } b) return b;
+        int count = VisualTreeHelper.GetChildrenCount(container);
+        for (int i = 0; i < count; i++)
+        {
+            var found = FindRowPreview(VisualTreeHelper.GetChild(container, i));
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
+    private void PlaceThumbnail(WindowThumbnail? thumb, FrameworkElement region, bool cardActive)
+    {
+        if (thumb is null) return;
+        var rect = GetPhysicalRect(region);
+        bool visible = thumb.HasSource && cardActive && !_overlayOpen && IsVisible
+                       && rect.Width > 2 && rect.Height > 2;
+        thumb.Place(rect, visible);
+    }
+
+    private NativeMethods.RECT GetPhysicalRect(FrameworkElement el)
+    {
+        var src = PresentationSource.FromVisual(this);
+        if (src?.CompositionTarget is null || el.ActualWidth <= 0 || el.ActualHeight <= 0)
+            return default;
+
+        var m = src.CompositionTarget.TransformToDevice;
+        var tl = el.TranslatePoint(new Point(0, 0), this);
+        var br = el.TranslatePoint(new Point(el.ActualWidth, el.ActualHeight), this);
+        var p0 = m.Transform(tl);
+        var p1 = m.Transform(br);
+        return new NativeMethods.RECT
+        {
+            Left = (int)Math.Round(p0.X),
+            Top = (int)Math.Round(p0.Y),
+            Right = (int)Math.Round(p1.X),
+            Bottom = (int)Math.Round(p1.Y),
         };
     }
 }
