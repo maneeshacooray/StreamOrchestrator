@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using StreamOrchestrator.Config;
 using StreamOrchestrator.Display;
@@ -62,6 +63,7 @@ public partial class MainWindow : Window
 
         Loaded += (_, _) =>
         {
+            InitPulse();
             LoadSettings();
             LoadMonitors();
             ApplyPanelPreferences();
@@ -646,11 +648,47 @@ public partial class MainWindow : Window
     private static readonly Brush IdleBrush =
         new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x79));
 
-    private void SetLive(string text, Brush brush)
+    private void SetLive(string text, Brush brush, bool pulse = false)
     {
         LiveText.Text = text;
         LiveDot.Fill = brush;
         LiveText.Foreground = brush;
+        SetPulsing(pulse);
+    }
+
+    private ScaleTransform? _dotScale;
+
+    private void InitPulse()
+    {
+        _dotScale = new ScaleTransform(1, 1);
+        LiveDot.RenderTransformOrigin = new Point(0.5, 0.5);
+        LiveDot.RenderTransform = _dotScale;
+    }
+
+    /// <summary>Pulses the status dot (opacity + scale) while the stream is live or reconnecting.</summary>
+    private void SetPulsing(bool on)
+    {
+        if (_dotScale is null) return;
+        if (on)
+        {
+            var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+            var dur = new Duration(TimeSpan.FromMilliseconds(750));
+            var op = new DoubleAnimation(1.0, 0.3, dur)
+            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease };
+            var sc = new DoubleAnimation(1.0, 1.35, dur)
+            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease };
+            LiveDot.BeginAnimation(OpacityProperty, op);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleXProperty, sc);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleYProperty, sc);
+        }
+        else
+        {
+            LiveDot.BeginAnimation(OpacityProperty, null);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _dotScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            LiveDot.Opacity = 1;
+            _dotScale.ScaleX = _dotScale.ScaleY = 1;
+        }
     }
 
     private void EnsureStreamWindow()
@@ -664,9 +702,9 @@ public partial class MainWindow : Window
             switch (status)
             {
                 case Player.PlaybackStatus.Live:
-                    StatusText.Text = "Live."; SetLive("Live", LiveBrush); break;
+                    StatusText.Text = "Live."; SetLive("Live", LiveBrush, pulse: true); break;
                 case Player.PlaybackStatus.Reconnecting:
-                    StatusText.Text = "Reconnecting…"; SetLive("Reconnecting", WarnBrush); break;
+                    StatusText.Text = "Reconnecting…"; SetLive("Reconnecting", WarnBrush, pulse: true); break;
                 case Player.PlaybackStatus.Ended:
                     StatusText.Text = "Stream ended."; SetLive("Idle", IdleBrush); break;
             }
