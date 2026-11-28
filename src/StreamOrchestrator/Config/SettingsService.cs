@@ -13,6 +13,8 @@ public sealed class AppSettings
     public bool SlideShowsOnly { get; set; }
     /// <summary>Source list filter: 0 = all windows, 1 = presentations, 2 = slide shows.</summary>
     public int SourceFilter { get; set; } = 1;
+    /// <summary>Width of the Sources panel (px); user-adjustable via the splitter.</summary>
+    public double SourcesWidth { get; set; } = 304;
     public bool PinControlPanelOnTop { get; set; }
     public int AppDisplayIndex { get; set; } = -1;
 
