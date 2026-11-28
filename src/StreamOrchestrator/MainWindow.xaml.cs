@@ -231,6 +231,8 @@ public partial class MainWindow : Window
             case 2: FilterShows.IsChecked = true; break;
             default: FilterPres.IsChecked = true; break;
         }
+        if (_settings.SourcesWidth >= SourcesColumn.MinWidth && _settings.SourcesWidth <= SourcesColumn.MaxWidth)
+            SourcesColumn.Width = new GridLength(_settings.SourcesWidth);
         _windowView.Refresh();
     }
 
@@ -240,6 +242,7 @@ public partial class MainWindow : Window
         _settings.LastDisplayIndex = MonitorCombo.SelectedIndex;
         _settings.StreamAlwaysOnTop = StreamOnTopToggle.IsChecked == true;
         _settings.SourceFilter = CurrentFilterMode();
+        _settings.SourcesWidth = SourcesColumn.ActualWidth;
         _settings.PinControlPanelOnTop = PinPanelToggle.IsChecked == true;
         _settings.AppDisplayIndex = AppMonitorCombo.SelectedIndex;
         SettingsService.Save(_settings);
@@ -790,6 +793,8 @@ public partial class MainWindow : Window
     }
 
     private void SourcesScroll_ScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateSourceThumbnails();
+
+    private void Splitter_DragDelta(object sender, DragDeltaEventArgs e) => UpdateAllThumbnails();
 
     private void ScheduleSourceThumbs() =>
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdateSourceThumbnails));
