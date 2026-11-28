@@ -12,6 +12,7 @@
         FontFamily="Segoe UI" TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <!-- Palette -->
         <SolidColorBrush x:Key="Bg"        Color="#16181A" />
         <SolidColorBrush x:Key="Sidebar"   Color="#1E2124" />
@@ -394,8 +395,11 @@
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="Presentations" Style="{StaticResource SectionTitle}" />
 
-                    <!-- Filter: presentations-only toggle + title search -->
+                    <!-- Filter: presentations/slide-show toggles + title search -->
                     <DockPanel Grid.Row="1" Margin="0,8,0,8" LastChildFill="True">
+                        <CheckBox DockPanel.Dock="Left" x:Name="SlideShowOnlyCheck" Content="Slide shows only"
+                                  Click="SlideShowOnlyCheck_Click" Margin="0,0,12,0"
+                                  ToolTip="Show only running slide shows (PowerPoint); pick one to put its Presenter View on the primary display" />
                         <CheckBox DockPanel.Dock="Left" x:Name="PresOnlyCheck" Content="Presentations only"
                                   IsChecked="True" Click="PresOnlyCheck_Click" Margin="0,0,12,0"
                                   ToolTip="Show only slide apps, PDF/image viewers and browsers" />
@@ -433,7 +437,7 @@
                     <Border Grid.Row="3" Background="{StaticResource CardAlt}" BorderBrush="{StaticResource Border}"
                             BorderThickness="1" CornerRadius="8">
                       <Grid>
-                        <TextBlock Text="No presentation windows found.&#x0a;Uncheck “Presentations only” or clear the search to see all windows."
+                        <TextBlock Text="Nothing to show here.&#x0a;With “Slide shows only” on, start a PowerPoint slide show. Otherwise uncheck the filters or clear the search to see all windows."
                                    Foreground="{StaticResource TextDim}" FontSize="12.5" TextAlignment="Center"
                                    TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
                             <TextBlock.Style>
@@ -460,6 +464,10 @@
                                                         Content="→ D2" Tag="1" Click="SendWindow_Click" MinWidth="46" Margin="0" />
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}"
                                                         Content="→ D1" Tag="0" Click="SendWindow_Click" MinWidth="46" Margin="0,0,6,0" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}"
+                                                        Content="Presenter ▸ P1" Click="PresenterToPrimary_Click" MinWidth="92" Margin="0,0,6,0"
+                                                        Visibility="{Binding IsSlideShow, Converter={StaticResource BoolToVis}}"
+                                                        ToolTip="Put this show's Presenter View on the primary display and the slide show on the other" />
                                                 <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextHi}"
                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
                                             </DockPanel>

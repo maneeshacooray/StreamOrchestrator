@@ -190,6 +190,7 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(_settings.LastUrl)) UrlBox.Text = _settings.LastUrl;
         StreamOnTopToggle.IsChecked = _settings.StreamAlwaysOnTop;
         PresOnlyCheck.IsChecked = _settings.PresentationsOnly;
+        SlideShowOnlyCheck.IsChecked = _settings.SlideShowsOnly;
         _windowView.Refresh();
     }
 
@@ -199,6 +200,7 @@ public partial class MainWindow : Window
         _settings.LastDisplayIndex = MonitorCombo.SelectedIndex;
         _settings.StreamAlwaysOnTop = StreamOnTopToggle.IsChecked == true;
         _settings.PresentationsOnly = PresOnlyCheck.IsChecked == true;
+        _settings.SlideShowsOnly = SlideShowOnlyCheck.IsChecked == true;
         _settings.PinControlPanelOnTop = PinPanelToggle.IsChecked == true;
         _settings.AppDisplayIndex = AppMonitorCombo.SelectedIndex;
         SettingsService.Save(_settings);
@@ -232,25 +234,65 @@ public partial class MainWindow : Window
     private void RefreshWindows()
     {
         var live = WindowEnumerator.GetWindows();
+        var shows = SlideShowDetector.GetSlideShows();
+        var showByHandle = shows.ToDictionary(s => s.ShowHandle);
+
+        // Handles we want represented: ordinary windows plus any slide-show windows (a show
+        // window can be title-less and get skipped by the enumerator, so union them in).
         var liveHandles = live.Select(w => w.Handle).ToHashSet();
+        foreach (var s in shows) liveHandles.Add(s.ShowHandle);
+
         var existing = _windowItems.ToDictionary(i => i.Handle);
 
         foreach (var w in live)
         {
             if (existing.TryGetValue(w.Handle, out var item)) item.Title = w.Title;
-            else _windowItems.Add(new WindowItem(w.Handle, w.Title, w.ProcessName));
+            else existing[w.Handle] = Add(new WindowItem(w.Handle, w.Title, w.ProcessName));
         }
+        foreach (var s in shows)
+            if (!existing.ContainsKey(s.ShowHandle))
+                existing[s.ShowHandle] = Add(new WindowItem(s.ShowHandle, s.Title, "powerpnt"));
+
+        // Tag each row with its current slide-show / presenter-view status.
+        foreach (var item in _windowItems)
+        {
+            if (showByHandle.TryGetValue(item.Handle, out var s))
+            {
+                item.IsSlideShow = true;
+                item.PresenterHandle = s.PresenterHandle;
+                if (string.IsNullOrWhiteSpace(item.Title)) item.Title = s.Title;
+            }
+            else
+            {
+                item.IsSlideShow = false;
+                item.PresenterHandle = IntPtr.Zero;
+            }
+        }
+
         for (int i = _windowItems.Count - 1; i >= 0; i--)
             if (!liveHandles.Contains(_windowItems[i].Handle))
                 _windowItems.RemoveAt(i);
 
+        // In slide-show mode the filter depends on IsSlideShow, which changes without an
+        // add/remove, so re-run the filter to reflect shows starting/ending.
+        if (SlideShowOnlyCheck?.IsChecked == true) _windowView.Refresh();
+
         UpdateTracked();
+
+        WindowItem Add(WindowItem item) { _windowItems.Add(item); return item; }
     }
 
     private bool FilterWindow(object obj)
     {
         if (obj is not WindowItem w) return false;
-        if (PresOnlyCheck?.IsChecked == true && !w.IsPresentationApp) return false;
+        if (SlideShowOnlyCheck?.IsChecked == true)
+        {
+            if (!w.IsSlideShow) return false;
+        }
+        else if (PresOnlyCheck?.IsChecked == true && !w.IsPresentationApp)
+        {
+            return false;
+        }
         var q = SearchBox?.Text?.Trim();
         if (!string.IsNullOrEmpty(q) &&
             w.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
@@ -261,6 +303,46 @@ public partial class MainWindow : Window
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _windowView.Refresh();
 
     private void PresOnlyCheck_Click(object sender, RoutedEventArgs e) => _windowView.Refresh();
+
+    private void SlideShowOnlyCheck_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshWindows();        // pick up any shows that started/ended since the last tick
+        _windowView.Refresh();
+    }
+
+    /// <summary>Puts the selected show's Presenter View on the primary display and the slide show
+    /// itself on the other display (so the stream can still be swapped around it).</summary>
+    private void PresenterToPrimary_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: WindowItem item }) return;
+
+        var monitors = MonitorService.GetMonitors();
+        var primary = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors.FirstOrDefault();
+        if (primary is null) { StatusText.Text = "No display available."; return; }
+
+        if (!item.HasPresenterView)
+        {
+            StatusText.Text = "No Presenter View for this show — enable “Use Presenter View” " +
+                              "in PowerPoint (Slide Show tab), then Refresh and retry.";
+            return;
+        }
+
+        // Presenter View → primary display, brought to the front.
+        WindowMover.MoveToMonitor(item.PresenterHandle, primary);
+        NativeMethods.SetForegroundWindow(item.PresenterHandle);
+
+        if (monitors.Count >= 2)
+        {
+            int otherIndex = primary.Index == 0 ? 1 : 0;
+            _layout.AssignToDisplay(otherIndex, new WindowSurface(item.Handle, item.Title));
+            StatusText.Text = $"Presenter View on {primary.Label}; slide show on Display {otherIndex + 1}.";
+        }
+        else
+        {
+            StatusText.Text = "Presenter View moved to the primary display (single display — slide show not separated).";
+        }
+        RestoreButton.IsEnabled = WindowMover.HasRestorable;
+    }
 
     private void UpdateTracked()
     {
