@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using StreamOrchestrator.Config;
+using StreamOrchestrator.Diagnostics;
 using StreamOrchestrator.Display;
 using StreamOrchestrator.Input;
 using StreamOrchestrator.Interop;
@@ -41,7 +42,13 @@ public partial class MainWindow : Window
     private WindowThumbnail? _preview1;
     private WindowThumbnail? _previewStream;   // full-size feed in the Preview view
     private bool _overlayOpen;
-    private bool _previewMode;                 // true while the Preview view is showing
+
+    private enum ViewMode { Dashboard, Preview, Logs }
+    private ViewMode _view = ViewMode.Dashboard;
+
+    // Diagnostics log (app events + libmpv messages), shown in the Logs view.
+    private readonly ObservableCollection<LogEntry> _logs = new();
+    private const int MaxLogEntries = 5000;
 
     // Live DWM previews for each visible source row, keyed by window handle.
     private readonly Dictionary<IntPtr, WindowThumbnail> _rowThumbs = new();
@@ -62,10 +69,12 @@ public partial class MainWindow : Window
 
         BuildHotkeyActions();
         HotkeyList.ItemsSource = _hotkeyRows;
+        LogsList.ItemsSource = _logs;
 
         Loaded += (_, _) =>
         {
             InitPulse();
+            AddLog(LogLevel.Info, "app", $"StreamOrchestrator {VersionText.Text} started.");
             LoadSettings();
             LoadMonitors();
             ApplyPanelPreferences();
@@ -397,6 +406,8 @@ public partial class MainWindow : Window
         try
         {
             EnsureStreamWindow();
+            AddLog(LogLevel.Info, "app", $"Play requested: {url}");
+            AddLog(LogLevel.Debug, "app", "Engine profile: low-latency, rtsp-transport=tcp, hwdec=auto-safe, cache=no (zero-buffer).");
             _stream!.Open(url);
             _stream.ShowParked();          // decode into an off-screen preview source, not a display
 
@@ -421,6 +432,7 @@ public partial class MainWindow : Window
         MoveButton.IsEnabled = false;
         StatusText.Text = "Stopped.";
         SetLive("Idle", IdleBrush);
+        AddLog(LogLevel.Info, "app", "Stopped by user.");
         UpdatePreviewSource();
         RefreshStage();
     }
@@ -431,6 +443,7 @@ public partial class MainWindow : Window
         if (_layout.MoveSurfaceToOtherDisplay(_streamSurface.Key))
         {
             StatusText.Text = "Moved the stream to the other display.";
+            AddLog(LogLevel.Info, "app", "Stream moved to the other display.");
             RefreshStage();
         }
     }
@@ -440,6 +453,7 @@ public partial class MainWindow : Window
         if (_layout.Swap())
         {
             StatusText.Text = "Swapped the two displays.";
+            AddLog(LogLevel.Info, "app", "Swapped the two displays.");
             RefreshStage();
         }
     }
@@ -697,12 +711,17 @@ public partial class MainWindow : Window
         _stream = new StreamWindow();
         _streamSurface = new StreamSurface(_stream);
         _stream.SetAlwaysOnTop(StreamOnTopToggle.IsChecked == true);
+        _stream.LogMessage += line => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            AddLog(LogEntry.FromMpvLevel(line.Level),
+                   string.IsNullOrWhiteSpace(line.Prefix) ? "mpv" : line.Prefix,
+                   line.Text)));
         _stream.StatusChanged += status =>
         {
             switch (status)
             {
                 case Player.PlaybackStatus.Live:
-                    StatusText.Text = "Live."; SetLive("Live", LiveBrush, pulse: true); break;
+                    StatusText.Text = "Live."; SetLive("Live", LiveBrush, pulse: true);
+                    AddLog(LogLevel.Info, "app", "Playback is live."); break;
                 case Player.PlaybackStatus.Reconnecting:
                     StatusText.Text = "Reconnecting…"; SetLive("Reconnecting", WarnBrush, pulse: true); break;
                 case Player.PlaybackStatus.Ended:
@@ -726,11 +745,66 @@ public partial class MainWindow : Window
 
     private void ViewTab_Checked(object sender, RoutedEventArgs e)
     {
-        if (DashboardBody is null || PreviewBody is null || PreviewTab is null) return;  // during parse
-        _previewMode = PreviewTab.IsChecked == true;
-        DashboardBody.Visibility = _previewMode ? Visibility.Collapsed : Visibility.Visible;
-        PreviewBody.Visibility = _previewMode ? Visibility.Visible : Visibility.Collapsed;
+        if (DashboardBody is null || PreviewBody is null || LogsBody is null) return;  // during parse
+        _view = PreviewTab.IsChecked == true ? ViewMode.Preview
+              : LogsTab.IsChecked == true ? ViewMode.Logs
+              : ViewMode.Dashboard;
+        DashboardBody.Visibility = _view == ViewMode.Dashboard ? Visibility.Visible : Visibility.Collapsed;
+        PreviewBody.Visibility = _view == ViewMode.Preview ? Visibility.Visible : Visibility.Collapsed;
+        LogsBody.Visibility = _view == ViewMode.Logs ? Visibility.Visible : Visibility.Collapsed;
         UpdateAllThumbnails();
+        if (_view == ViewMode.Logs) ScrollLogsToEnd();
+    }
+
+    // ---- Diagnostics log ----
+
+    private void AddLog(LogLevel level, string source, string message)
+    {
+        if (string.IsNullOrEmpty(message)) return;
+        _logs.Add(new LogEntry { Level = level, Source = source, Message = message });
+        if (_logs.Count > MaxLogEntries) _logs.RemoveAt(0);
+        if (_view == ViewMode.Logs) ScrollLogsToEnd();
+    }
+
+    private void ScrollLogsToEnd()
+    {
+        if (AutoScrollToggle?.IsChecked == true && _logs.Count > 0)
+            LogsList.ScrollIntoView(_logs[^1]);
+    }
+
+    private void CopyLogs_Click(object sender, RoutedEventArgs e)
+    {
+        if (_logs.Count == 0) { StatusText.Text = "No log to copy."; return; }
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, _logs.Select(l => l.Line)));
+            StatusText.Text = $"Copied {_logs.Count} log lines.";
+        }
+        catch (Exception ex) { StatusText.Text = "Copy failed: " + ex.Message; }
+    }
+
+    private void ClearLogs_Click(object sender, RoutedEventArgs e)
+    {
+        _logs.Clear();
+        StatusText.Text = "Log cleared.";
+    }
+
+    private void SaveLogs_Click(object sender, RoutedEventArgs e)
+    {
+        if (_logs.Count == 0) { StatusText.Text = "No log to save."; return; }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = $"streamorchestrator-log-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+            Filter = "Text log (*.txt)|*.txt|All files (*.*)|*.*",
+            DefaultExt = ".txt",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            System.IO.File.WriteAllLines(dlg.FileName, _logs.Select(l => l.Line));
+            StatusText.Text = $"Saved {_logs.Count} log lines to {dlg.FileName}";
+        }
+        catch (Exception ex) { StatusText.Text = "Save failed: " + ex.Message; }
     }
 
     /// <summary>Sends the live stream fullscreen to a display (Tag = display index).</summary>
@@ -743,6 +817,7 @@ public partial class MainWindow : Window
         _layout.AssignToDisplay(index, _streamSurface);
         MoveButton.IsEnabled = _layout.MonitorCount >= 2;
         StatusText.Text = $"Stream live on Display {index + 1}.";
+        AddLog(LogLevel.Info, "app", $"Stream routed to Display {index + 1}.");
         RefreshStage();
     }
 
@@ -754,6 +829,7 @@ public partial class MainWindow : Window
         _stream.ShowParked();
         MoveButton.IsEnabled = false;
         StatusText.Text = "Stream pulled back to preview only.";
+        AddLog(LogLevel.Info, "app", "Stream pulled back to preview only.");
         RefreshStage();
     }
 
@@ -853,12 +929,12 @@ public partial class MainWindow : Window
         bool minimized = WindowState == WindowState.Minimized;
 
         // Dashboard card previews: only while the dashboard view is showing.
-        bool cards = !_previewMode && !minimized;
+        bool cards = _view == ViewMode.Dashboard && !minimized;
         PlaceThumbnail(_preview0, Disp1Preview, cards && _layout.DisplayAt(0) is not null);
         PlaceThumbnail(_preview1, Disp2Preview, cards && _layout.DisplayAt(1) is not null);
 
         // Full feed preview: only in the Preview view, while a stream is playing.
-        PlaceThumbnail(_previewStream, PreviewScreen, _previewMode && !minimized && _stream is not null);
+        PlaceThumbnail(_previewStream, PreviewScreen, _view == ViewMode.Preview && !minimized && _stream is not null);
     }
 
     private void SourcesScroll_ScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateSourceThumbnails();
@@ -874,7 +950,7 @@ public partial class MainWindow : Window
         if (!IsLoaded || WindowList is null || _rowThumbs is null) return;
 
         var destHwnd = new WindowInteropHelper(this).Handle;
-        bool suspended = _previewMode || _overlayOpen || WindowState == WindowState.Minimized || !IsVisible;
+        bool suspended = _view != ViewMode.Dashboard || _overlayOpen || WindowState == WindowState.Minimized || !IsVisible;
         var viewport = GetPhysicalRect(SourcesScroll);
 
         var liveHandles = new HashSet<IntPtr>();

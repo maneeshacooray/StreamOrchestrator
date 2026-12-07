@@ -25,6 +25,9 @@ public sealed class PlayerOptions
 /// <summary>Playback state surfaced to the UI.</summary>
 public enum PlaybackStatus { Live, Reconnecting, Ended }
 
+/// <summary>One libmpv log line (prefix = component, level = mpv level, text = message).</summary>
+public readonly record struct MpvLogLine(string Prefix, string Level, string Text);
+
 /// <summary>
 /// Wraps a single libmpv instance configured for minimum-latency live playback and bound to a
 /// native host window. Runs a background event loop that auto-reconnects when the feed drops.
@@ -44,6 +47,9 @@ public sealed class MpvPlayer : IDisposable
 
     /// <summary>Raised from a background thread when playback status changes; marshal to the UI.</summary>
     public event Action<PlaybackStatus>? StatusChanged;
+
+    /// <summary>Raised from a background thread for each libmpv log line; marshal to the UI.</summary>
+    public event Action<MpvLogLine>? LogMessage;
 
     /// <summary>Creates the mpv context, applies low-latency options, binds it to <paramref name="hwnd"/>.</summary>
     public void Initialize(IntPtr hwnd, PlayerOptions? options = null)
@@ -81,6 +87,11 @@ public sealed class MpvPlayer : IDisposable
         MpvInterop.SetOptionString(_ctx, "input-vo-keyboard", "no");
 
         MpvInterop.mpv_initialize(_ctx);
+
+        // Stream mpv's own logs (network/demuxer/decoder) so drops can be diagnosed. "v" is the
+        // sweet spot: it surfaces RTSP/RTP and decode warnings without trace-level spam.
+        try { MpvInterop.RequestLogMessages(_ctx, "v"); } catch (MpvException) { /* non-fatal */ }
+
         _initialized = true;
 
         _running = true;
@@ -122,6 +133,17 @@ public sealed class MpvPlayer : IDisposable
                     _running = false;
                     break;
 
+                case MpvInterop.MPV_EVENT_LOG_MESSAGE:
+                    if (ev.data != IntPtr.Zero && LogMessage is not null)
+                    {
+                        var lm = Marshal.PtrToStructure<MpvInterop.MpvEventLogMessage>(ev.data);
+                        LogMessage.Invoke(new MpvLogLine(
+                            MpvInterop.ReadUtf8(lm.prefix),
+                            MpvInterop.ReadUtf8(lm.level),
+                            MpvInterop.ReadUtf8(lm.text).TrimEnd('\r', '\n')));
+                    }
+                    break;
+
                 case MpvInterop.MPV_EVENT_FILE_LOADED:
                     StatusChanged?.Invoke(PlaybackStatus.Live);
                     break;
@@ -142,17 +164,31 @@ public sealed class MpvPlayer : IDisposable
         bool unexpected = reason is MpvInterop.MPV_END_FILE_REASON_EOF
                                  or MpvInterop.MPV_END_FILE_REASON_ERROR;
 
+        string reasonText = reason switch
+        {
+            MpvInterop.MPV_END_FILE_REASON_EOF => "end of file / stream closed",
+            MpvInterop.MPV_END_FILE_REASON_ERROR => "playback error",
+            _ => $"reason code {reason}",
+        };
+
         var url = _lastUrl;
         if (!_options.AutoReconnect || _manualStop || !unexpected || url is null)
         {
+            if (!_manualStop)
+                LogMessage?.Invoke(new MpvLogLine("player", "info", $"Playback ended ({reasonText})."));
             StatusChanged?.Invoke(PlaybackStatus.Ended);
             return;
         }
 
+        LogMessage?.Invoke(new MpvLogLine("player", "warn",
+            $"Stream dropped ({reasonText}); reconnecting in {_options.ReconnectDelayMs} ms."));
         StatusChanged?.Invoke(PlaybackStatus.Reconnecting);
         Thread.Sleep(_options.ReconnectDelayMs);
         if (_running && !_manualStop && _lastUrl == url)
+        {
+            LogMessage?.Invoke(new MpvLogLine("player", "info", "Reconnecting now."));
             MpvInterop.Command(_ctx, "loadfile", url, "replace");
+        }
     }
 
     private void EnsureInitialized()

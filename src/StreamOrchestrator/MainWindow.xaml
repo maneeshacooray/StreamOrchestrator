@@ -402,6 +402,8 @@
                                  Content="Dashboard" IsChecked="True" Checked="ViewTab_Checked" />
                     <RadioButton x:Name="PreviewTab" Style="{StaticResource Tab}" GroupName="view"
                                  Content="Preview" Checked="ViewTab_Checked" />
+                    <RadioButton x:Name="LogsTab" Style="{StaticResource Tab}" GroupName="view"
+                                 Content="Logs" Checked="ViewTab_Checked" />
                 </StackPanel>
             </Border>
 
@@ -674,6 +676,94 @@
                                    Foreground="{StaticResource TextDim}" FontSize="11.5" Margin="0,4,0,0"
                                    HorizontalAlignment="Center" />
                     </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== LOGS BODY ===== -->
+            <Grid Grid.Row="2" x:Name="LogsBody" Visibility="Collapsed" Margin="18,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
+                    <TextBlock DockPanel.Dock="Left" Text="LOGS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" x:Name="LogInfo" Text="Stream engine + app events"
+                               Foreground="{StaticResource TextDim}" FontSize="11.5" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Save…"
+                            Click="SaveLogs_Click" Margin="0" ToolTip="Write the log to a text file" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Clear"
+                            Click="ClearLogs_Click" ToolTip="Clear the log" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Copy"
+                            Click="CopyLogs_Click" ToolTip="Copy the whole log to the clipboard" />
+                    <ToggleButton DockPanel.Dock="Right" x:Name="AutoScrollToggle" Style="{StaticResource UtilToggle}"
+                                  IsChecked="True" Content="Auto-scroll" ToolTip="Keep the newest line in view" />
+                </DockPanel>
+
+                <Border Grid.Row="1" Background="{StaticResource ScreenBg}" CornerRadius="11"
+                        BorderBrush="{StaticResource Border}" BorderThickness="1">
+                    <Grid>
+                        <TextBlock Foreground="{StaticResource TextDim}" FontSize="12.5" TextAlignment="Center"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="22"
+                                   Text="No log entries yet. Press Play; engine and reconnect events appear here.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasItems, ElementName=LogsList}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListBox x:Name="LogsList" Background="Transparent" BorderThickness="0" Margin="4"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="8,1" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Line}" TextWrapping="Wrap"
+                                               FontFamily="Cascadia Code, Consolas, monospace" FontSize="11.5">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource TextMid}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Warn">
+                                                        <Setter Property="Foreground" Value="{StaticResource Warn}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Error">
+                                                        <Setter Property="Foreground" Value="#FF6B6B" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Debug">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Trace">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
                 </Border>
             </Grid>
 
