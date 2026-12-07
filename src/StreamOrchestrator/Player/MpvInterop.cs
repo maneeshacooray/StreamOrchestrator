@@ -16,6 +16,7 @@ internal static class MpvInterop
 
     // mpv_event_id values from client.h
     public const int MPV_EVENT_SHUTDOWN = 1;
+    public const int MPV_EVENT_LOG_MESSAGE = 2;
     public const int MPV_EVENT_FILE_LOADED = 8;
     public const int MPV_EVENT_END_FILE = 7;
 
@@ -37,6 +38,16 @@ internal static class MpvInterop
     {
         public int reason;
         public int error;
+    }
+
+    // mpv_event_log_message from client.h (prefix/level/text are UTF-8 C strings).
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MpvEventLogMessage
+    {
+        public IntPtr prefix;
+        public IntPtr level;
+        public IntPtr text;
+        public int log_level;
     }
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
@@ -66,6 +77,9 @@ internal static class MpvInterop
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr mpv_wait_event(IntPtr ctx, double timeout);
 
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int mpv_request_log_messages(IntPtr ctx, byte[] min_level);
+
     // ---- Managed helpers -------------------------------------------------
 
     private static byte[] Utf8Z(string s) => Encoding.UTF8.GetBytes(s + "\0");
@@ -81,6 +95,14 @@ internal static class MpvInterop
 
     public static void SetPropertyString(IntPtr ctx, string name, string value) =>
         Check(mpv_set_property_string(ctx, Utf8Z(name), Utf8Z(value)), $"set_property {name}={value}");
+
+    /// <summary>Enables delivery of mpv log messages at or above <paramref name="level"/>
+    /// (e.g. "v", "info", "warn") via <see cref="MPV_EVENT_LOG_MESSAGE"/>.</summary>
+    public static void RequestLogMessages(IntPtr ctx, string level) =>
+        Check(mpv_request_log_messages(ctx, Utf8Z(level)), $"request_log_messages {level}");
+
+    /// <summary>Reads a UTF-8 C string pointer into a managed string (empty if null).</summary>
+    public static string ReadUtf8(IntPtr p) => p == IntPtr.Zero ? "" : (Marshal.PtrToStringUTF8(p) ?? "");
 
     /// <summary>Runs an mpv command given as a NULL-terminated argument vector.</summary>
     public static void Command(IntPtr ctx, params string[] args)

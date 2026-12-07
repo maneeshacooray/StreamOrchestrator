@@ -19,11 +19,15 @@ public partial class StreamWindow : Window
     /// <summary>Raised on the UI thread when playback status changes (live / reconnecting / ended).</summary>
     public event Action<PlaybackStatus>? StatusChanged;
 
+    /// <summary>Raised from a background thread for each libmpv/player log line; marshal to the UI.</summary>
+    public event Action<MpvLogLine>? LogMessage;
+
     public StreamWindow()
     {
         InitializeComponent();
         _host.HostReady += OnHostReady;
         _player.StatusChanged += s => Dispatcher.BeginInvoke(() => StatusChanged?.Invoke(s));
+        _player.LogMessage += l => LogMessage?.Invoke(l);   // raw (background thread); caller marshals
         VideoContainer.Children.Add(_host);
     }
 
