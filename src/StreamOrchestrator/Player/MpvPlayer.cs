@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -20,6 +21,12 @@ public sealed class PlayerOptions
 
     /// <summary>Delay before each reconnect attempt.</summary>
     public int ReconnectDelayMs { get; init; } = 2000;
+
+    /// <summary>Read-ahead buffer (seconds) used when resilient buffering is enabled.</summary>
+    public double ReadaheadSecs { get; init; } = 1.0;
+
+    /// <summary>Network timeout (seconds) applied when resilient buffering is enabled.</summary>
+    public int NetworkTimeoutSecs { get; init; } = 10;
 }
 
 /// <summary>Playback state surfaced to the UI.</summary>
@@ -42,6 +49,7 @@ public sealed class MpvPlayer : IDisposable
     private volatile bool _running;
     private volatile bool _manualStop;
     private volatile string? _lastUrl;
+    private volatile bool _resilient;   // buffered (drop-resistant) vs zero-buffer low-latency
 
     public bool IsInitialized => _initialized;
 
@@ -65,11 +73,9 @@ public sealed class MpvPlayer : IDisposable
         MpvInterop.SetOptionInt64(_ctx, "wid", hwnd.ToInt64());
 
         // --- Low-latency profile (the core of the latency requirement) ---
+        // The buffering knobs (cache / readahead / untimed / timeout) are applied per-Open by
+        // ApplyBuffering so the Resilience setting can change between plays without re-creating mpv.
         MpvInterop.SetOptionString(_ctx, "profile", "low-latency");
-        MpvInterop.SetOptionString(_ctx, "untimed", "yes");
-        MpvInterop.SetOptionString(_ctx, "cache", "no");
-        MpvInterop.SetOptionString(_ctx, "cache-pause", "no");
-        MpvInterop.SetOptionString(_ctx, "demuxer-lavf-o", "fflags=nobuffer");
         MpvInterop.SetOptionString(_ctx, "video-latency-hacks", "yes");
         MpvInterop.SetOptionString(_ctx, "interpolation", "no");
         // Frame-threaded decoding reorders output and adds latency; one thread avoids that.
@@ -99,6 +105,9 @@ public sealed class MpvPlayer : IDisposable
         _eventThread.Start();
     }
 
+    /// <summary>Selects buffered (drop-resistant) or zero-buffer playback; applied on the next Open.</summary>
+    public void SetResilient(bool on) => _resilient = on;
+
     /// <summary>Starts (or replaces) the stream at <paramref name="url"/>, e.g. an rtsp:// URL.</summary>
     public void Open(string url)
     {
@@ -107,7 +116,46 @@ public sealed class MpvPlayer : IDisposable
             throw new ArgumentException("Stream URL is empty.", nameof(url));
         _manualStop = false;
         _lastUrl = url;
+        ApplyBuffering();
         MpvInterop.Command(_ctx, "loadfile", url, "replace");
+    }
+
+    /// <summary>Applies the buffering profile as properties (so it takes effect on the next loadfile).</summary>
+    private void ApplyBuffering()
+    {
+        if (_resilient)
+        {
+            string secs = _options.ReadaheadSecs.ToString("0.0", CultureInfo.InvariantCulture);
+            TrySet("cache", "yes");
+            TrySet("cache-secs", secs);
+            TrySet("demuxer-readahead-secs", secs);
+            TrySet("demuxer-max-bytes", "64MiB");
+            TrySet("cache-pause", "yes");
+            TrySet("demuxer-lavf-o", "");   // drop the low-latency nobuffer flag
+            TrySet("untimed", "no");
+            TrySet("network-timeout", _options.NetworkTimeoutSecs.ToString(CultureInfo.InvariantCulture));
+            LogMessage?.Invoke(new MpvLogLine("player", "info",
+                $"Buffering: resilient (read-ahead {secs}s, network-timeout {_options.NetworkTimeoutSecs}s)."));
+        }
+        else
+        {
+            TrySet("cache", "no");
+            TrySet("cache-pause", "no");
+            TrySet("demuxer-readahead-secs", "0");
+            TrySet("demuxer-lavf-o", "fflags=nobuffer");
+            TrySet("untimed", "yes");
+            TrySet("network-timeout", "0");
+            LogMessage?.Invoke(new MpvLogLine("player", "info", "Buffering: low-latency (zero buffer)."));
+        }
+    }
+
+    private void TrySet(string name, string value)
+    {
+        try { MpvInterop.SetPropertyString(_ctx, name, value); }
+        catch (MpvException ex)
+        {
+            LogMessage?.Invoke(new MpvLogLine("player", "warn", $"Could not set {name}={value}: {ex.Message}"));
+        }
     }
 
     /// <summary>Stops playback and clears the current file (disables reconnect until next Open).</summary>

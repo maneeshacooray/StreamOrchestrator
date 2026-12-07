@@ -18,6 +18,10 @@ public sealed class AppSettings
     public bool PinControlPanelOnTop { get; set; }
     public int AppDisplayIndex { get; set; } = -1;
 
+    /// <summary>Trade a little latency for drop resistance: adds a read-ahead cache and a network
+    /// timeout instead of the zero-buffer low-latency pipeline. Off by default.</summary>
+    public bool ResilientBuffering { get; set; }
+
     /// <summary>User hotkey overrides, keyed by action id. Missing entries use defaults.</summary>
     public Dictionary<string, Hotkey> Hotkeys { get; set; } = new();
 }
