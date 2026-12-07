@@ -319,12 +319,40 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Top-level view tab (underline style) -->
+        <Style x:Key="Tab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="b" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2" Padding="15,9">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#1E2226" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextHi}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
         <!-- ===================== DASHBOARD ===================== -->
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
@@ -367,8 +395,18 @@
                 </DockPanel>
             </Border>
 
-            <!-- ===== BODY ===== -->
-            <Grid Grid.Row="1">
+            <!-- ===== VIEW TABS ===== -->
+            <Border Grid.Row="1" Background="{StaticResource Bg}" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
+                    <RadioButton x:Name="DashboardTab" Style="{StaticResource Tab}" GroupName="view"
+                                 Content="Dashboard" IsChecked="True" Checked="ViewTab_Checked" />
+                    <RadioButton x:Name="PreviewTab" Style="{StaticResource Tab}" GroupName="view"
+                                 Content="Preview" Checked="ViewTab_Checked" />
+                </StackPanel>
+            </Border>
+
+            <!-- ===== DASHBOARD BODY ===== -->
+            <Grid Grid.Row="2" x:Name="DashboardBody">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="SourcesColumn" Width="304" MinWidth="248" MaxWidth="560" />
                     <ColumnDefinition Width="Auto" />
@@ -518,6 +556,12 @@
                         <Button DockPanel.Dock="Right" x:Name="MoveButton" Style="{StaticResource GhostSmall}" Content="Move stream"
                                 Click="MoveButton_Click" IsEnabled="False"
                                 ToolTip="Send the stream to the other display" />
+                        <Button DockPanel.Dock="Right" x:Name="StreamToD2" Style="{StaticResource GhostSmall}" Content="Stream ▸ D2"
+                                Tag="1" Click="SendStream_Click" IsEnabled="False"
+                                ToolTip="Put the live stream fullscreen on Display 2" />
+                        <Button DockPanel.Dock="Right" x:Name="StreamToD1" Style="{StaticResource GhostSmall}" Content="Stream ▸ D1"
+                                Tag="0" Click="SendStream_Click" IsEnabled="False"
+                                ToolTip="Put the live stream fullscreen on Display 1" />
                     </DockPanel>
 
                     <Grid Grid.Row="1">
@@ -597,8 +641,44 @@
                 </Grid>
             </Grid>
 
+            <!-- ===== PREVIEW BODY ===== -->
+            <Grid Grid.Row="2" x:Name="PreviewBody" Visibility="Collapsed" Margin="18,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
+                    <TextBlock DockPanel.Dock="Left" Text="PREVIEW" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" x:Name="PreviewInfo" Text="Not playing" Foreground="{StaticResource TextDim}"
+                               FontSize="11.5" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Button DockPanel.Dock="Right" x:Name="PvPreviewOnly" Style="{StaticResource GhostSmall}" Content="Preview only"
+                            Click="StreamPreviewOnly_Click" IsEnabled="False" Margin="0"
+                            ToolTip="Pull the stream back off the displays, keeping this preview" />
+                    <Button DockPanel.Dock="Right" x:Name="PvToD2" Style="{StaticResource GhostSmall}" Content="▸ Display 2"
+                            Tag="1" Click="SendStream_Click" IsEnabled="False"
+                            ToolTip="Put the live stream fullscreen on Display 2" />
+                    <Button DockPanel.Dock="Right" x:Name="PvToD1" Style="{StaticResource GhostSmall}" Content="▸ Display 1"
+                            Tag="0" Click="SendStream_Click" IsEnabled="False"
+                            ToolTip="Put the live stream fullscreen on Display 1" />
+                </DockPanel>
+
+                <Border Grid.Row="1" x:Name="PreviewScreen" Background="{StaticResource ScreenBg}" CornerRadius="11"
+                        BorderBrush="{StaticResource Border}" BorderThickness="1" SizeChanged="Preview_SizeChanged">
+                    <StackPanel x:Name="PreviewEmpty" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Stretch="Uniform" Width="34" Height="34" HorizontalAlignment="Center"
+                              Fill="{StaticResource TextDim}" Data="M8,5.14V19.14L19,12.14L8,5.14Z" />
+                        <TextBlock Text="Press Play to preview the stream" Foreground="{StaticResource TextMid}"
+                                   FontSize="13" Margin="0,12,0,0" HorizontalAlignment="Center" />
+                        <TextBlock Text="The feed appears here even before you send it to a display."
+                                   Foreground="{StaticResource TextDim}" FontSize="11.5" Margin="0,4,0,0"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
             <!-- ===== UTILITY BAR ===== -->
-            <Border Grid.Row="2" Background="#141619" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,1,0,0">
+            <Border Grid.Row="3" Background="#141619" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,1,0,0">
                 <DockPanel Margin="14,8">
                     <ToggleButton DockPanel.Dock="Left" x:Name="PinPanelToggle" Style="{StaticResource UtilToggle}"
                                   Click="PinPanelToggle_Click" ToolTip="Keep this control panel above other windows">

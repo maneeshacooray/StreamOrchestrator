@@ -39,7 +39,9 @@ public partial class MainWindow : Window
     // Live DWM previews, one per display card.
     private WindowThumbnail? _preview0;
     private WindowThumbnail? _preview1;
+    private WindowThumbnail? _previewStream;   // full-size feed in the Preview view
     private bool _overlayOpen;
+    private bool _previewMode;                 // true while the Preview view is showing
 
     // Live DWM previews for each visible source row, keyed by window handle.
     private readonly Dictionary<IntPtr, WindowThumbnail> _rowThumbs = new();
@@ -75,6 +77,7 @@ public partial class MainWindow : Window
             var hwnd = new WindowInteropHelper(this).Handle;
             _preview0 = new WindowThumbnail(hwnd);
             _preview1 = new WindowThumbnail(hwnd);
+            _previewStream = new WindowThumbnail(hwnd);
 
             SizeChanged += (_, _) => UpdateAllThumbnails();
             StateChanged += (_, _) => UpdateAllThumbnails();
@@ -93,6 +96,7 @@ public partial class MainWindow : Window
             _layout.RestoreWindows();
             _preview0?.Dispose();
             _preview1?.Dispose();
+            _previewStream?.Dispose();
             foreach (var t in _rowThumbs.Values) t.Dispose();
             _rowThumbs.Clear();
             _hotkeys?.Dispose();
@@ -379,8 +383,6 @@ public partial class MainWindow : Window
         return _layout.StreamDisplayIndex == 1 ? 0 : 1;
     }
 
-    private MonitorInfo? SelectedMonitor => MonitorCombo.SelectedItem as MonitorInfo;
-
     // ---- Stream ----
 
     private void PlayButton_Click(object sender, RoutedEventArgs e)
@@ -392,22 +394,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        var monitor = SelectedMonitor ?? MonitorService.GetMonitors().FirstOrDefault();
-        if (monitor is null)
-        {
-            StatusText.Text = "No display available.";
-            return;
-        }
-
         try
         {
             EnsureStreamWindow();
-            _layout.AssignToDisplay(monitor.Index, _streamSurface!);
             _stream!.Open(url);
+            _stream.ShowParked();          // decode into an off-screen preview source, not a display
 
             StopButton.IsEnabled = true;
-            MoveButton.IsEnabled = _layout.MonitorCount >= 2;
-            StatusText.Text = $"Playing on {monitor.Label}.";
+            StatusText.Text = "Previewing. Send the stream to a display when ready.";
+            PreviewTab.IsChecked = true;   // jump to the Preview view so the feed is visible
+            UpdatePreviewSource();
             RefreshStage();
         }
         catch (Exception ex)
@@ -419,12 +415,13 @@ public partial class MainWindow : Window
     private void StopButton_Click(object sender, RoutedEventArgs e)
     {
         _stream?.Stop();
-        _stream?.Hide();        // remove the fullscreen surface from the display
+        _stream?.Hide();        // stop the surface; the preview goes blank
         if (_streamSurface is not null) _layout.Remove(_streamSurface.Key);
         StopButton.IsEnabled = false;
         MoveButton.IsEnabled = false;
         StatusText.Text = "Stopped.";
         SetLive("Idle", IdleBrush);
+        UpdatePreviewSource();
         RefreshStage();
     }
 
@@ -720,8 +717,73 @@ public partial class MainWindow : Window
             _streamSurface = null;
             StopButton.IsEnabled = false;
             MoveButton.IsEnabled = false;
+            UpdatePreviewSource();
             RefreshStage();
         };
+    }
+
+    // ---- View tabs + stream preview ----
+
+    private void ViewTab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (DashboardBody is null || PreviewBody is null || PreviewTab is null) return;  // during parse
+        _previewMode = PreviewTab.IsChecked == true;
+        DashboardBody.Visibility = _previewMode ? Visibility.Collapsed : Visibility.Visible;
+        PreviewBody.Visibility = _previewMode ? Visibility.Visible : Visibility.Collapsed;
+        UpdateAllThumbnails();
+    }
+
+    /// <summary>Sends the live stream fullscreen to a display (Tag = display index).</summary>
+    private void SendStream_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var index)) return;
+        if (_streamSurface is null) { StatusText.Text = "Press Play first."; return; }
+        if (_layout.DisplayAt(index) is null) { StatusText.Text = $"Display {index + 1} is not available."; return; }
+
+        _layout.AssignToDisplay(index, _streamSurface);
+        MoveButton.IsEnabled = _layout.MonitorCount >= 2;
+        StatusText.Text = $"Stream live on Display {index + 1}.";
+        RefreshStage();
+    }
+
+    /// <summary>Pulls the stream off the displays, keeping it decoding as a preview source.</summary>
+    private void StreamPreviewOnly_Click(object sender, RoutedEventArgs e)
+    {
+        if (_stream is null || _streamSurface is null) return;
+        _layout.Remove(_streamSurface.Key);
+        _stream.ShowParked();
+        MoveButton.IsEnabled = false;
+        StatusText.Text = "Stream pulled back to preview only.";
+        RefreshStage();
+    }
+
+    /// <summary>Points the Preview view's thumbnail at the stream (or clears it) and toggles the hint.</summary>
+    private void UpdatePreviewSource()
+    {
+        bool playing = _stream is not null;
+        _previewStream?.SetSource(playing ? _stream!.Handle : IntPtr.Zero);
+        if (PreviewEmpty is not null)
+            PreviewEmpty.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
+        UpdateThumbnailLayout();
+    }
+
+    /// <summary>Enables/disables the stream routing controls and updates the Preview status line.</summary>
+    private void UpdateStreamControls()
+    {
+        if (StreamToD1 is null) return;   // during parse
+
+        bool playing = _stream is not null;
+        bool d1 = _layout.DisplayAt(0) is not null;
+        bool d2 = _layout.DisplayAt(1) is not null;
+        bool routed = _layout.StreamDisplayIndex >= 0;
+
+        StreamToD1.IsEnabled = PvToD1.IsEnabled = playing && d1;
+        StreamToD2.IsEnabled = PvToD2.IsEnabled = playing && d2;
+        PvPreviewOnly.IsEnabled = playing && routed;
+
+        PreviewInfo.Text = !playing ? "Not playing"
+            : routed ? $"Live on Display {_layout.StreamDisplayIndex + 1}"
+            : "Preview only (not on a display)";
     }
 
     // ---- The two-display stage + live previews ----
@@ -732,6 +794,7 @@ public partial class MainWindow : Window
             Disp1Badge, Disp1BadgeText, Disp1Res, Disp1Occ, Disp1OccDot, Disp1Empty, null);
         UpdateCard(1, _layout.DisplayAt(1), _layout.OccupantAt(1),
             Disp2Badge, Disp2BadgeText, Disp2Res, Disp2Occ, Disp2OccDot, Disp2Empty, Disp2Card);
+        UpdateStreamControls();
         UpdateThumbnailLayout();
     }
 
@@ -788,8 +851,14 @@ public partial class MainWindow : Window
     private void UpdateThumbnailLayout()
     {
         bool minimized = WindowState == WindowState.Minimized;
-        PlaceThumbnail(_preview0, Disp1Preview, _layout.DisplayAt(0) is not null && !minimized);
-        PlaceThumbnail(_preview1, Disp2Preview, _layout.DisplayAt(1) is not null && !minimized);
+
+        // Dashboard card previews: only while the dashboard view is showing.
+        bool cards = !_previewMode && !minimized;
+        PlaceThumbnail(_preview0, Disp1Preview, cards && _layout.DisplayAt(0) is not null);
+        PlaceThumbnail(_preview1, Disp2Preview, cards && _layout.DisplayAt(1) is not null);
+
+        // Full feed preview: only in the Preview view, while a stream is playing.
+        PlaceThumbnail(_previewStream, PreviewScreen, _previewMode && !minimized && _stream is not null);
     }
 
     private void SourcesScroll_ScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateSourceThumbnails();
@@ -805,7 +874,7 @@ public partial class MainWindow : Window
         if (!IsLoaded || WindowList is null || _rowThumbs is null) return;
 
         var destHwnd = new WindowInteropHelper(this).Handle;
-        bool suspended = _overlayOpen || WindowState == WindowState.Minimized || !IsVisible;
+        bool suspended = _previewMode || _overlayOpen || WindowState == WindowState.Minimized || !IsVisible;
         var viewport = GetPhysicalRect(SourcesScroll);
 
         var liveHandles = new HashSet<IntPtr>();

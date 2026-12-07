@@ -65,6 +65,29 @@ public partial class StreamWindow : Window
             NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_FRAMECHANGED);
     }
 
+    /// <summary>
+    /// Shows the window parked just off every monitor so it keeps decoding and can be mirrored
+    /// into the control panel as a live preview, without occupying a physical display. DWM still
+    /// composites off-screen (but non-minimized) windows, so the thumbnail stays live.
+    /// </summary>
+    public void ShowParked()
+    {
+        if (!IsVisible) Show();
+
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+
+        // Top-right corner, one pixel past the right edge of the virtual desktop.
+        int vx = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
+        int vy = NativeMethods.GetSystemMetrics(NativeMethods.SM_YVIRTUALSCREEN);
+        int vw = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXVIRTUALSCREEN);
+        const int w = 1280, h = 720;
+        int x = vx + Math.Max(vw, w) + 1;  // guaranteed clear of every monitor
+
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_BOTTOM,
+            x, vy, w, h,
+            NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
+    }
+
     /// <summary>The window handle (valid once shown), for live DWM previews.</summary>
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
