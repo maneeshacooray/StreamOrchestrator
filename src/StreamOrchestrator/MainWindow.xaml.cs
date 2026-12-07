@@ -238,6 +238,7 @@ public partial class MainWindow : Window
         _settings = SettingsService.Load();
         if (!string.IsNullOrWhiteSpace(_settings.LastUrl)) UrlBox.Text = _settings.LastUrl;
         StreamOnTopToggle.IsChecked = _settings.StreamAlwaysOnTop;
+        ResilienceToggle.IsChecked = _settings.ResilientBuffering;
         switch (_settings.SourceFilter)
         {
             case 0: FilterAll.IsChecked = true; break;
@@ -258,6 +259,7 @@ public partial class MainWindow : Window
         _settings.SourcesWidth = SourcesColumn.ActualWidth;
         _settings.PinControlPanelOnTop = PinPanelToggle.IsChecked == true;
         _settings.AppDisplayIndex = AppMonitorCombo.SelectedIndex;
+        _settings.ResilientBuffering = ResilienceToggle.IsChecked == true;
         SettingsService.Save(_settings);
     }
 
@@ -407,7 +409,7 @@ public partial class MainWindow : Window
         {
             EnsureStreamWindow();
             AddLog(LogLevel.Info, "app", $"Play requested: {url}");
-            AddLog(LogLevel.Debug, "app", "Engine profile: low-latency, rtsp-transport=tcp, hwdec=auto-safe, cache=no (zero-buffer).");
+            AddLog(LogLevel.Debug, "app", "Engine: rtsp-transport=tcp, hwdec=auto-safe. (Buffering mode logged below.)");
             _stream!.Open(url);
             _stream.ShowParked();          // decode into an off-screen preview source, not a display
 
@@ -563,6 +565,19 @@ public partial class MainWindow : Window
         StatusText.Text = onTop ? "Stream kept on top." : "Stream on-top disabled.";
     }
 
+    private void ResilienceToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = ResilienceToggle.IsChecked == true;
+        _settings.ResilientBuffering = on;
+        _stream?.SetResilient(on);
+        AddLog(LogLevel.Info, "app", on
+            ? "Resilience buffer enabled (takes effect on the next Play)."
+            : "Resilience buffer disabled (takes effect on the next Play).");
+        StatusText.Text = on
+            ? "Resilience buffer on. Press Play to apply."
+            : "Resilience buffer off. Press Play to apply.";
+    }
+
     private void RefreshDisplaysButton_Click(object sender, RoutedEventArgs e) => LoadMonitors();
 
     private void RefreshWindowsButton_Click(object sender, RoutedEventArgs e) => RefreshWindows();
@@ -711,6 +726,7 @@ public partial class MainWindow : Window
         _stream = new StreamWindow();
         _streamSurface = new StreamSurface(_stream);
         _stream.SetAlwaysOnTop(StreamOnTopToggle.IsChecked == true);
+        _stream.SetResilient(_settings.ResilientBuffering);
         _stream.LogMessage += line => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
             AddLog(LogEntry.FromMpvLevel(line.Level),
                    string.IsNullOrWhiteSpace(line.Prefix) ? "mpv" : line.Prefix,

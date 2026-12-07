@@ -98,6 +98,9 @@ public partial class StreamWindow : Window
     /// <summary>Keeps the stream above other windows on its monitor (e.g. over a presentation).</summary>
     public void SetAlwaysOnTop(bool onTop) => Topmost = onTop;
 
+    /// <summary>Selects buffered (drop-resistant) or zero-buffer playback; applied on the next Open.</summary>
+    public void SetResilient(bool on) => _player.SetResilient(on);
+
     public void ShutDown()
     {
         _player.Dispose();
