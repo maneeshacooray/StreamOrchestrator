@@ -19,11 +19,15 @@ public partial class StreamWindow : Window
     /// <summary>Raised on the UI thread when playback status changes (live / reconnecting / ended).</summary>
     public event Action<PlaybackStatus>? StatusChanged;
 
+    /// <summary>Raised from a background thread for each libmpv/player log line; marshal to the UI.</summary>
+    public event Action<MpvLogLine>? LogMessage;
+
     public StreamWindow()
     {
         InitializeComponent();
         _host.HostReady += OnHostReady;
         _player.StatusChanged += s => Dispatcher.BeginInvoke(() => StatusChanged?.Invoke(s));
+        _player.LogMessage += l => LogMessage?.Invoke(l);   // raw (background thread); caller marshals
         VideoContainer.Children.Add(_host);
     }
 
@@ -65,11 +69,37 @@ public partial class StreamWindow : Window
             NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_FRAMECHANGED);
     }
 
+    /// <summary>
+    /// Shows the window parked just off every monitor so it keeps decoding and can be mirrored
+    /// into the control panel as a live preview, without occupying a physical display. DWM still
+    /// composites off-screen (but non-minimized) windows, so the thumbnail stays live.
+    /// </summary>
+    public void ShowParked()
+    {
+        if (!IsVisible) Show();
+
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+
+        // Top-right corner, one pixel past the right edge of the virtual desktop.
+        int vx = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
+        int vy = NativeMethods.GetSystemMetrics(NativeMethods.SM_YVIRTUALSCREEN);
+        int vw = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXVIRTUALSCREEN);
+        const int w = 1280, h = 720;
+        int x = vx + Math.Max(vw, w) + 1;  // guaranteed clear of every monitor
+
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_BOTTOM,
+            x, vy, w, h,
+            NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
+    }
+
     /// <summary>The window handle (valid once shown), for live DWM previews.</summary>
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
     /// <summary>Keeps the stream above other windows on its monitor (e.g. over a presentation).</summary>
     public void SetAlwaysOnTop(bool onTop) => Topmost = onTop;
+
+    /// <summary>Selects buffered (drop-resistant) or zero-buffer playback; applied on the next Open.</summary>
+    public void SetResilient(bool on) => _player.SetResilient(on);
 
     public void ShutDown()
     {

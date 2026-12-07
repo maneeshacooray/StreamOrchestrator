@@ -319,12 +319,40 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Top-level view tab (underline style) -->
+        <Style x:Key="Tab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextMid}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="b" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2" Padding="15,9">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#1E2226" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextHi}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
         <!-- ===================== DASHBOARD ===================== -->
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
@@ -367,8 +395,20 @@
                 </DockPanel>
             </Border>
 
-            <!-- ===== BODY ===== -->
-            <Grid Grid.Row="1">
+            <!-- ===== VIEW TABS ===== -->
+            <Border Grid.Row="1" Background="{StaticResource Bg}" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
+                    <RadioButton x:Name="DashboardTab" Style="{StaticResource Tab}" GroupName="view"
+                                 Content="Dashboard" IsChecked="True" Checked="ViewTab_Checked" />
+                    <RadioButton x:Name="PreviewTab" Style="{StaticResource Tab}" GroupName="view"
+                                 Content="Preview" Checked="ViewTab_Checked" />
+                    <RadioButton x:Name="LogsTab" Style="{StaticResource Tab}" GroupName="view"
+                                 Content="Logs" Checked="ViewTab_Checked" />
+                </StackPanel>
+            </Border>
+
+            <!-- ===== DASHBOARD BODY ===== -->
+            <Grid Grid.Row="2" x:Name="DashboardBody">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="SourcesColumn" Width="304" MinWidth="248" MaxWidth="560" />
                     <ColumnDefinition Width="Auto" />
@@ -518,6 +558,12 @@
                         <Button DockPanel.Dock="Right" x:Name="MoveButton" Style="{StaticResource GhostSmall}" Content="Move stream"
                                 Click="MoveButton_Click" IsEnabled="False"
                                 ToolTip="Send the stream to the other display" />
+                        <Button DockPanel.Dock="Right" x:Name="StreamToD2" Style="{StaticResource GhostSmall}" Content="Stream ▸ D2"
+                                Tag="1" Click="SendStream_Click" IsEnabled="False"
+                                ToolTip="Put the live stream fullscreen on Display 2" />
+                        <Button DockPanel.Dock="Right" x:Name="StreamToD1" Style="{StaticResource GhostSmall}" Content="Stream ▸ D1"
+                                Tag="0" Click="SendStream_Click" IsEnabled="False"
+                                ToolTip="Put the live stream fullscreen on Display 1" />
                     </DockPanel>
 
                     <Grid Grid.Row="1">
@@ -597,8 +643,132 @@
                 </Grid>
             </Grid>
 
+            <!-- ===== PREVIEW BODY ===== -->
+            <Grid Grid.Row="2" x:Name="PreviewBody" Visibility="Collapsed" Margin="18,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
+                    <TextBlock DockPanel.Dock="Left" Text="PREVIEW" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" x:Name="PreviewInfo" Text="Not playing" Foreground="{StaticResource TextDim}"
+                               FontSize="11.5" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Button DockPanel.Dock="Right" x:Name="PvPreviewOnly" Style="{StaticResource GhostSmall}" Content="Preview only"
+                            Click="StreamPreviewOnly_Click" IsEnabled="False" Margin="0"
+                            ToolTip="Pull the stream back off the displays, keeping this preview" />
+                    <Button DockPanel.Dock="Right" x:Name="PvToD2" Style="{StaticResource GhostSmall}" Content="▸ Display 2"
+                            Tag="1" Click="SendStream_Click" IsEnabled="False"
+                            ToolTip="Put the live stream fullscreen on Display 2" />
+                    <Button DockPanel.Dock="Right" x:Name="PvToD1" Style="{StaticResource GhostSmall}" Content="▸ Display 1"
+                            Tag="0" Click="SendStream_Click" IsEnabled="False"
+                            ToolTip="Put the live stream fullscreen on Display 1" />
+                </DockPanel>
+
+                <Border Grid.Row="1" x:Name="PreviewScreen" Background="{StaticResource ScreenBg}" CornerRadius="11"
+                        BorderBrush="{StaticResource Border}" BorderThickness="1" SizeChanged="Preview_SizeChanged">
+                    <StackPanel x:Name="PreviewEmpty" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Stretch="Uniform" Width="34" Height="34" HorizontalAlignment="Center"
+                              Fill="{StaticResource TextDim}" Data="M8,5.14V19.14L19,12.14L8,5.14Z" />
+                        <TextBlock Text="Press Play to preview the stream" Foreground="{StaticResource TextMid}"
+                                   FontSize="13" Margin="0,12,0,0" HorizontalAlignment="Center" />
+                        <TextBlock Text="The feed appears here even before you send it to a display."
+                                   Foreground="{StaticResource TextDim}" FontSize="11.5" Margin="0,4,0,0"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== LOGS BODY ===== -->
+            <Grid Grid.Row="2" x:Name="LogsBody" Visibility="Collapsed" Margin="18,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
+                    <TextBlock DockPanel.Dock="Left" Text="LOGS" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" x:Name="LogInfo" Text="Stream engine + app events"
+                               Foreground="{StaticResource TextDim}" FontSize="11.5" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Save…"
+                            Click="SaveLogs_Click" Margin="0" ToolTip="Write the log to a text file" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Clear"
+                            Click="ClearLogs_Click" ToolTip="Clear the log" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="Copy"
+                            Click="CopyLogs_Click" ToolTip="Copy the whole log to the clipboard" />
+                    <ToggleButton DockPanel.Dock="Right" x:Name="AutoScrollToggle" Style="{StaticResource UtilToggle}"
+                                  IsChecked="True" Content="Auto-scroll" ToolTip="Keep the newest line in view" />
+                </DockPanel>
+
+                <Border Grid.Row="1" Background="{StaticResource ScreenBg}" CornerRadius="11"
+                        BorderBrush="{StaticResource Border}" BorderThickness="1">
+                    <Grid>
+                        <TextBlock Foreground="{StaticResource TextDim}" FontSize="12.5" TextAlignment="Center"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="22"
+                                   Text="No log entries yet. Press Play; engine and reconnect events appear here.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasItems, ElementName=LogsList}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListBox x:Name="LogsList" Background="Transparent" BorderThickness="0" Margin="4"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="8,1" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Line}" TextWrapping="Wrap"
+                                               FontFamily="Cascadia Code, Consolas, monospace" FontSize="11.5">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource TextMid}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Warn">
+                                                        <Setter Property="Foreground" Value="{StaticResource Warn}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Error">
+                                                        <Setter Property="Foreground" Value="#FF6B6B" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Debug">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Trace">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+            </Grid>
+
             <!-- ===== UTILITY BAR ===== -->
-            <Border Grid.Row="2" Background="#141619" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,1,0,0">
+            <Border Grid.Row="3" Background="#141619" BorderBrush="{StaticResource BorderSoft}" BorderThickness="0,1,0,0">
                 <DockPanel Margin="14,8">
                     <ToggleButton DockPanel.Dock="Left" x:Name="PinPanelToggle" Style="{StaticResource UtilToggle}"
                                   Click="PinPanelToggle_Click" ToolTip="Keep this control panel above other windows">
@@ -619,7 +789,7 @@
                         </StackPanel>
                     </ToggleButton>
 
-                    <TextBlock DockPanel.Dock="Right" x:Name="VersionText" Text="v0.4.0" Foreground="{StaticResource TextDim}"
+                    <TextBlock DockPanel.Dock="Right" x:Name="VersionText" Text="v0.5.0" Foreground="{StaticResource TextDim}"
                                FontSize="11" VerticalAlignment="Center" Margin="12,0,2,0" />
                     <Button DockPanel.Dock="Right" Style="{StaticResource GhostSmall}" Content="⚙ Settings"
                             Click="OpenSettings_Click" Margin="0,0,0,0" />
@@ -646,6 +816,20 @@
 
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
+                            <!-- Playback -->
+                            <TextBlock Text="PLAYBACK" Style="{StaticResource Eyebrow}" Margin="0,0,0,8" />
+                            <ToggleButton x:Name="ResilienceToggle" Style="{StaticResource UtilToggle}" HorizontalAlignment="Left"
+                                          Click="ResilienceToggle_Click" Margin="0,0,0,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Stretch="Uniform" Width="14" Height="14" VerticalAlignment="Center"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M12,3A9,9 0 0,0 3,12H0L4,16L8,12H5A7,7 0 0,1 12,5A7,7 0 0,1 19,12A7,7 0 0,1 12,19C10.5,19 9.1,18.5 8,17.6L6.6,19.1C8.1,20.3 10,21 12,21A9,9 0 0,0 21,12A9,9 0 0,0 12,3M14,12A2,2 0 0,0 12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12Z" />
+                                    <TextBlock Text="Resilience buffer" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ToggleButton>
+                            <TextBlock Text="Adds a short read-ahead buffer and a network timeout so brief RTSP hiccups do not drop the feed. Reduces drops at the cost of about a second of latency. Takes effect on the next Play."
+                                       Foreground="{StaticResource TextDim}" FontSize="11.5" TextWrapping="Wrap" Margin="2,0,0,20" />
+
                             <!-- Displays -->
                             <TextBlock Text="DISPLAYS" Style="{StaticResource Eyebrow}" Margin="0,0,0,8" />
                             <TextBlock Text="Default stream display" Foreground="{StaticResource TextMid}" FontSize="12" Margin="2,0,0,6" />
