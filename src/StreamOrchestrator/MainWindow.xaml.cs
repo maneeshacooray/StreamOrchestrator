@@ -88,9 +88,9 @@ public partial class MainWindow : Window
             _preview1 = new WindowThumbnail(hwnd);
             _previewStream = new WindowThumbnail(hwnd);
 
-            SizeChanged += (_, _) => UpdateAllThumbnails();
-            StateChanged += (_, _) => UpdateAllThumbnails();
-            LocationChanged += (_, _) => UpdateAllThumbnails();
+            SizeChanged += (_, _) => { SyncParkedStream(); UpdateAllThumbnails(); };
+            StateChanged += (_, _) => { SyncParkedStream(); UpdateAllThumbnails(); };
+            LocationChanged += (_, _) => { SyncParkedStream(); UpdateAllThumbnails(); };
 
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
@@ -411,7 +411,7 @@ public partial class MainWindow : Window
             AddLog(LogLevel.Info, "app", $"Play requested: {url}");
             AddLog(LogLevel.Debug, "app", "Engine: rtsp-transport=tcp, hwdec=auto-safe. (Buffering mode logged below.)");
             _stream!.Open(url);
-            _stream.ShowParked();          // decode into an off-screen preview source, not a display
+            ParkStreamBehindPanel();       // decode into a hidden-but-composited preview source, not a display
 
             StopButton.IsEnabled = true;
             StatusText.Text = "Previewing. Send the stream to a display when ready.";
@@ -720,6 +720,38 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Parks the stream window hidden directly behind this control panel, so DWM keeps
+    /// compositing it and its live preview works even before it is routed to a display. Falls back
+    /// to off-screen parking if the panel is minimized or too small to cover it.</summary>
+    private void ParkStreamBehindPanel()
+    {
+        if (_stream is null) return;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || WindowState == WindowState.Minimized ||
+            !NativeMethods.GetWindowRect(hwnd, out var r))
+        {
+            _stream.ShowParked();
+            return;
+        }
+
+        const int inset = 24;   // stay strictly inside the panel so rounded corners never reveal it
+        var rect = new NativeMethods.RECT
+        {
+            Left = r.Left + inset, Top = r.Top + inset,
+            Right = r.Right - inset, Bottom = r.Bottom - inset,
+        };
+        if (rect.Width < 200 || rect.Height < 150) { _stream.ShowParked(); return; }
+        _stream.ShowParkedBehind(rect, hwnd);
+    }
+
+    /// <summary>Keeps the parked (preview-only) stream window aligned behind the panel as it moves.</summary>
+    private void SyncParkedStream()
+    {
+        if (_stream is not null && _layout.StreamDisplayIndex < 0 && WindowState != WindowState.Minimized)
+            ParkStreamBehindPanel();
+    }
+
     private void EnsureStreamWindow()
     {
         if (_stream is not null) return;
@@ -842,7 +874,7 @@ public partial class MainWindow : Window
     {
         if (_stream is null || _streamSurface is null) return;
         _layout.Remove(_streamSurface.Key);
-        _stream.ShowParked();
+        ParkStreamBehindPanel();
         MoveButton.IsEnabled = false;
         StatusText.Text = "Stream pulled back to preview only.";
         AddLog(LogLevel.Info, "app", "Stream pulled back to preview only.");

@@ -132,6 +132,22 @@ public partial class StreamWindow : Window
             NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
     }
 
+    /// <summary>
+    /// Parks the window on-screen but directly behind another window (the control panel), so it stays
+    /// composited by DWM (and therefore mirrorable as a live preview) while remaining hidden from view.
+    /// A fully off-screen window has no live DWM surface, which is why <see cref="ShowParked"/> alone
+    /// previews as black until the stream is routed to a display.
+    /// </summary>
+    internal void ShowParkedBehind(NativeMethods.RECT rect, IntPtr behind)
+    {
+        if (!IsVisible) Show();
+
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        NativeMethods.SetWindowPos(hwnd, behind,
+            rect.Left, rect.Top, rect.Width, rect.Height,
+            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+    }
+
     /// <summary>The window handle (valid once shown), for live DWM previews.</summary>
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
