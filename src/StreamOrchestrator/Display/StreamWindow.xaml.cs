@@ -26,7 +26,11 @@ public partial class StreamWindow : Window
     {
         InitializeComponent();
         _host.HostReady += OnHostReady;
-        _player.StatusChanged += s => Dispatcher.BeginInvoke(() => StatusChanged?.Invoke(s));
+        _player.StatusChanged += s => Dispatcher.BeginInvoke(() =>
+        {
+            ApplySignalBars(s);
+            StatusChanged?.Invoke(s);
+        });
         _player.LogMessage += l => LogMessage?.Invoke(l);   // raw (background thread); caller marshals
         VideoContainer.Children.Add(_host);
     }
@@ -48,8 +52,44 @@ public partial class StreamWindow : Window
     /// <summary>Starts (or replaces) playback; queues until the player is initialized.</summary>
     public void Open(string url)
     {
+        ShowBars(false);   // ensure the video host is visible so (re)binding works and bars are cleared
         if (_playerReady) _player.Open(url);
         else _pendingUrl = url;
+    }
+
+    /// <summary>Shows SMPTE colour bars (video host hidden) while the feed is not live, per status.</summary>
+    private void ApplySignalBars(PlaybackStatus status)
+    {
+        switch (status)
+        {
+            case PlaybackStatus.Live:
+                ShowBars(false);
+                break;
+            case PlaybackStatus.Reconnecting:
+                ShowBars(true, "RECONNECTING", "Signal lost, retrying...");
+                break;
+            case PlaybackStatus.Ended:
+                ShowBars(true, "NO SIGNAL", "Stream ended");
+                break;
+        }
+    }
+
+    /// <summary>Toggles the colour-bars overlay. When shown, the mpv host is collapsed so the bars
+    /// (and their mirror in the control panel's previews) are visible instead of a black frame.</summary>
+    private void ShowBars(bool show, string? text = null, string? sub = null)
+    {
+        if (show)
+        {
+            if (text is not null) BarsText.Text = text;
+            BarsSub.Text = sub ?? string.Empty;
+            BarsLayer.Visibility = Visibility.Visible;
+            _host.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            BarsLayer.Visibility = Visibility.Collapsed;
+            _host.Visibility = Visibility.Visible;
+        }
     }
 
     public void Stop()

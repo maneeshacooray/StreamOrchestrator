@@ -4,5 +4,30 @@
         Title="Stream" Background="Black"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="Manual">
-    <Grid x:Name="VideoContainer" Background="Black" />
+    <Grid x:Name="VideoContainer" Background="Black">
+        <!-- SMPTE-style colour bars shown when the feed is not live (reconnecting / no signal).
+             The mpv video host is added on top in code; when it is collapsed these bars show. -->
+        <Grid x:Name="BarsLayer" Visibility="Collapsed">
+            <UniformGrid Rows="1" Columns="7">
+                <Border Background="#C0C0C0" />
+                <Border Background="#C0C000" />
+                <Border Background="#00C0C0" />
+                <Border Background="#00C000" />
+                <Border Background="#C000C0" />
+                <Border Background="#C00000" />
+                <Border Background="#0000C0" />
+            </UniformGrid>
+            <Border VerticalAlignment="Center" HorizontalAlignment="Center" Background="#D9000000"
+                    CornerRadius="10" Padding="36,20">
+                <StackPanel>
+                    <TextBlock x:Name="BarsText" Text="RECONNECTING" Foreground="White" FontSize="40"
+                               FontWeight="Bold" HorizontalAlignment="Center"
+                               FontFamily="Segoe UI Variable Display, Segoe UI" />
+                    <TextBlock x:Name="BarsSub" Text="" Foreground="#D0D0D0" FontSize="18"
+                               HorizontalAlignment="Center" Margin="0,8,0,0"
+                               FontFamily="Segoe UI Variable Text, Segoe UI" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
 </Window>
